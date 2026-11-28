@@ -1,0 +1,14 @@
+#employees nav, #employeeFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: center;
+}
+
+#employees .employee-table { overflow-x: auto; }
+#employeeTable { width: 100%; border-collapse: collapse; background: #fff; }
+#employeeTable th, #employeeTable td { padding: .65rem; text-align: left; border-bottom: 1px solid #d9dfdc; }
+#employeeTable th { background: #f3f5f4; }
+#employeeTable tr.employee-inactive { background: #fae9e8; }
+#employees button, #employees input, #employees select { padding: .35rem .55rem; font: inherit; }
+#employees [hidden] { display: none; }

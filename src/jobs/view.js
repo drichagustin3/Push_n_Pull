@@ -1,11 +1,11 @@
-﻿const { decorate } = require('../workspace/view');
+const { decorate } = require('../workspace/view');
 
 function jobPage() {
   return decorate(`<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>Jobs | HOPE ERP</title>
     <link rel="stylesheet" href="/jobs.css"><script src="/jobs.js" defer></script></head>
     <body><main id="jobs">
-      <nav aria-label="Human Resources"><a href="/workspace/human_resources">Departments</a></nav>
+      <nav aria-label="Human Resources"><a href="/workspace/human_resources">Departments</a> <a href="/workspace/human_resources/employees">Employees</a></nav>
       <header><h1>Jobs</h1><button id="jobAdd" type="button" hidden>Add job</button></header>
       <form id="jobFilters">
         <label>Search jobs <input id="jobSearch" type="search" maxlength="100"></label>
