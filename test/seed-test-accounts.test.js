@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { once } = require('node:events');
 const { test } = require('node:test');
+const { setTimeout: delay } = require('node:timers/promises');
 const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 const { readSeedConfig, seedTestAccounts } = require('../scripts/seed-test-accounts');
@@ -60,6 +61,38 @@ test('seed against disposable PostgreSQL rolls back, hashes, authenticates and p
     }
   });
 
+  await t.test('a concurrent external insert with the wrong name and role aborts the entire seed', async () => {
+    const writer = await pool.connect();
+    let seed;
+    const alexEmail = accounts[2].email;
+    try {
+      await writer.query('BEGIN');
+      await writer.query(`INSERT INTO app_user (first_name,last_name,email,role,status)
+        VALUES ('Other','Fixture',$1,'admin','active')`, [alexEmail]);
+      seed = assert.rejects(seedTestAccounts(env), {
+        code: 'ACCOUNT_CONFLICT',
+        message: `${alexEmail} has a conflicting name and role. Seed canceled.`,
+      });
+      // Wait until the external transaction and seed actually overlap.
+      let waiting = false;
+      for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
+        waiting = (await pool.query(`SELECT 1 FROM pg_locks
+          WHERE relation = 'public.app_user'::regclass AND mode = 'ShareRowExclusiveLock' AND NOT granted`)).rowCount > 0;
+        if (!waiting) await delay(20);
+      }
+      assert.ok(waiting);
+      await writer.query('COMMIT');
+      await seed;
+      const rows = (await users()).rows;
+      assert.deepEqual(rows.map(({ email, first_name, role }) => [email, first_name, role]), [[alexEmail, 'Other', 'admin']]);
+      await pool.query("UPDATE app_user SET email = 'external-writer@example.test' WHERE email = $1", [alexEmail]);
+    } finally {
+      await writer.query('ROLLBACK');
+      writer.release();
+      await seed;
+    }
+  });
+
   await t.test('a repeated and concurrent seed provisions one identity per address', async () => {
     const outcomes = await Promise.all([seedTestAccounts(env), seedTestAccounts(env)]);
     assert.deepEqual(outcomes.map((result) => result.map(({ result }) => result).join(',')).sort(), [
@@ -86,11 +119,29 @@ test('seed against disposable PostgreSQL rolls back, hashes, authenticates and p
     await pool.query("INSERT INTO user_permission (user_id, right_code) VALUES ($1, 'customer.add')", [alex.user_id]);
     const tables = ['app_user', 'user_permission', 'audit_log'];
     const before = await Promise.all(tables.map(fingerprint));
-    const repeated = await seedTestAccounts({ ...env, HOPE_TEST_SEED_ALEX_PASSWORD: password() });
-    assert.ok(repeated.every(({ result }) => result === 'preserved'));
+    const repeated = await seedTestAccounts({ ...env, HOPE_TEST_SEED_LISA_PASSWORD: password() });
+    assert.deepEqual(repeated, [
+      { email: accounts[0].email, result: 'preserved_unavailable', reasons: ['supplied password does not match existing credentials'] },
+      { email: accounts[1].email, result: 'preserved' },
+      { email: accounts[2].email, result: 'preserved_unavailable', reasons: ['blocked'] },
+    ]);
     await assert.rejects(seedTestAccounts({ ...env, HOPE_TEST_SEED_ALEX_EMAIL: 'user@hope.com' }), { code: 'ALEX_ADDRESS_CONFLICT' });
     assert.deepEqual(await Promise.all(tables.map(fingerprint)), before);
     await assert.rejects(authenticate(pool, accounts[2]), { status: 403, code: 'account_blocked' });
+  });
+
+  await t.test('existing name and role conflicts are reported independently and preserved', async () => {
+    const email = accounts[1].email;
+    for (const [set, reset, field] of [
+      ["first_name = 'Different'", "first_name = 'David'", 'name'],
+      ["role = 'user'", "role = 'admin'", 'role'],
+    ]) {
+      await pool.query(`UPDATE app_user SET ${set} WHERE email = $1`, [email]);
+      const before = await Promise.all(['app_user', 'audit_log'].map(fingerprint));
+      await assert.rejects(seedTestAccounts(env), { code: 'ACCOUNT_CONFLICT', message: `${email} has a conflicting ${field}. Seed canceled.` });
+      assert.deepEqual(await Promise.all(['app_user', 'audit_log'].map(fingerprint)), before);
+      await pool.query(`UPDATE app_user SET ${reset} WHERE email = $1`, [email]);
+    }
   });
 
   await t.test('seeded Admin can unblock Alex through HTTP and restore sign-in', async () => {
@@ -118,5 +169,20 @@ test('seed against disposable PostgreSQL rolls back, hashes, authenticates and p
       await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
       await app.locals.closeAuthStore();
     }
+  });
+
+  await t.test('deleted, pending, passwordless and restricted accounts are reported without writes', async () => {
+    await pool.query('UPDATE app_user SET is_deleted = TRUE WHERE email = $1', [accounts[0].email]);
+    await pool.query("UPDATE app_user SET status = 'pending', password_hash = NULL WHERE email = $1", [accounts[1].email]);
+    await pool.query('UPDATE app_user SET must_change_password = TRUE WHERE email = $1', [accounts[2].email]);
+    const tables = ['app_user', 'user_permission', 'audit_log'];
+    const before = await Promise.all(tables.map(fingerprint));
+    const results = await seedTestAccounts(env);
+    assert.deepEqual(results.map(({ result, reasons }) => [result, reasons]), [
+      ['preserved_unavailable', ['deleted']],
+      ['preserved_unavailable', ['status is pending', 'passwordless']],
+      ['preserved_unavailable', ['password setup required']],
+    ]);
+    assert.deepEqual(await Promise.all(tables.map(fingerprint)), before);
   });
 });
