@@ -12,10 +12,12 @@ const { changeCustomerState } = require('../src/customers/mutations');
 test('Customer state transitions: isolated SQL, history, roles, concurrency, audit and rollback', {
   skip: process.env.CUSTOMER_STATES_INTEGRATION !== '1' ? 'Requires fresh disposable state-transition runner.' : false,
 }, async (t) => {
-  assert.ok(process.env.PGHOST?.startsWith('/') && process.env.PGDATABASE === 'hopedb_customer_test');
+  const migrated = process.env.CUSTOMER_STATES_MIGRATED === '1';
+  assert.equal(process.env.PGDATABASE, 'hopedb_customer_test');
+  assert.ok(process.env.PGHOST?.startsWith('/') || (migrated && process.env.PGHOST === '127.0.0.1'));
   const pool = new Pool({ max: 6, query_timeout: 5000, connectionTimeoutMillis: 5000 }); let server, app;
   t.after(async () => { if (server) await new Promise(r => { server.close(r); server.closeAllConnections(); }); await app?.locals.closeAuthStore(); await pool.end(); });
-  assert.equal((await pool.query('SELECT inet_server_addr() IS NULL AS local')).rows[0].local, true);
+  assert.equal((await pool.query('SELECT inet_server_addr() IS NULL OR ($1 AND inet_server_addr() = \'127.0.0.1\') AS local', [migrated])).rows[0].local, true);
   for (const table of ['customer', 'app_user', 'sales']) assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n, 0);
   const password = 'Aa1' + randomBytes(16).toString('hex'), hash = await bcrypt.hash(password, 12), people = {};
   for (const role of ['admin', 'superadmin', 'delete', 'edit', 'none']) {
@@ -43,14 +45,17 @@ test('Customer state transitions: isolated SQL, history, roles, concurrency, aud
       ELSIF NEW.is_deleted AND NOT OLD.is_deleted THEN NEW.stamp:=public.audit_stamp('DELETED');
       ELSIF NOT NEW.is_deleted AND OLD.is_deleted THEN NEW.stamp:=public.audit_stamp('RESTORED');
       ELSE NEW.stamp:=public.audit_stamp('EDITED'); END IF; RETURN NEW; END$$;`;
-  await t.test('legacy schema/stamps fail safely without state or audit changes', async () => {
-    const before = await state(), records = await audit(); assert.equal((await remove()).status, 503); assert.deepEqual(await state(), before); assert.deepEqual(await audit(), records);
-    await pool.query('ALTER TABLE customer ALTER COLUMN stamp TYPE text');
-    assert.equal((await remove()).status, 503); assert.deepEqual(await state(), before); assert.deepEqual(await audit(), records);
-  });
-  // Target fixture only, not an official/shared migration. Name stays varchar(20)
-  // to prove DEV-03 has no irrelevant dependency on DEV-02's name widening.
-  await pool.query(targetStamp + 'DROP TRIGGER customer_biu_stamp ON customer; CREATE TRIGGER customer_biu_stamp BEFORE INSERT OR UPDATE ON customer FOR EACH ROW EXECUTE FUNCTION public.customer_set_stamp();');
+  if (!migrated) {
+    await t.test('legacy schema/stamps fail safely without state or audit changes', async () => {
+      const before = await state(), records = await audit(); assert.equal((await remove()).status, 503); assert.deepEqual(await state(), before); assert.deepEqual(await audit(), records);
+      await pool.query('ALTER TABLE customer ALTER COLUMN stamp TYPE text');
+      assert.equal((await remove()).status, 503); assert.deepEqual(await state(), before); assert.deepEqual(await audit(), records);
+    });
+    // Run the original compatibility fixture with the legacy name width.
+    await pool.query(targetStamp + 'DROP TRIGGER customer_biu_stamp ON customer; CREATE TRIGGER customer_biu_stamp BEFORE INSERT OR UPDATE ON customer FOR EACH ROW EXECUTE FUNCTION public.customer_set_stamp();');
+  } else {
+    assert.match((await state()).stamp, /^CREATED /, 'Apply the Customer state contract migration before running this mode');
+  }
   await t.test('unauthenticated, wrong-right and User restore attempts are denied, including direct service role recheck', async () => {
     assert.equal((await remove('S0001', 'anonymous')).status, 401);
     for (const who of ['edit', 'none']) assert.equal((await remove('S0001', who)).status, 403);
@@ -116,6 +121,20 @@ test('Customer state transitions: isolated SQL, history, roles, concurrency, aud
     try { const res = await remove('S0003'); assert.equal(res.status, 503); assert.doesNotMatch(JSON.stringify(await res.json()), /fixture|SQL/); assert.deepEqual(await state('S0003'), before); assert.deepEqual(await audit('S0003'), history); }
     finally { await pool.query('DROP TRIGGER state_fixture_failure ON audit_log; DROP FUNCTION public.state_fixture_failure()'); }
   });
+  if (migrated) {
+    await t.test('migrated contract preserves Add, Edit, no-op and authenticated actor stamps', async () => {
+      const body = { custName: 'N'.repeat(100), address: 'Test City', payTerms: 'Net 15' };
+      assert.equal((await request('/api/customers', 'admin', 'POST', { custNo: 'S0005', ...body })).status, 201);
+      assert.match((await state('S0005')).stamp, /^CREATED cs-admin@example.test /);
+      assert.equal((await request('/api/customers/S0005', 'edit', 'PUT', { ...body, payTerms: 'Prepaid' })).status, 200);
+      const edited = await state('S0005');
+      assert.match(edited.stamp, /^EDITED cs-edit@example.test /);
+      assert.equal(edited.payterm, 'PRE');
+      assert.equal((await request('/api/customers/S0005', 'edit', 'PUT', { ...body, payTerms: 'Prepaid' })).status, 200);
+      assert.deepEqual(await state('S0005'), edited);
+      assert.deepEqual((await audit('S0005')).map(row => row.action), ['ADD', 'EDIT']);
+    });
+  }
   await t.test('revoked delete rights and blocked actors cannot mutate customer state', async () => {
     const before = await state();
     await pool.query('UPDATE user_permission SET is_deleted=true WHERE user_id=$1', [people.delete.user_id]); assert.equal((await remove('S0001', 'delete')).status, 403);
