@@ -32,7 +32,8 @@ async function listEmployees(pool, access, { search, status }) {
   return {
     employees: rows[0].employees.map((row) => serializeEmployee(row, metadata)),
     filter: { search, status: metadata ? status : 'active' },
-    capabilities: { metadata, add: access.rights.has('emp.add'), edit: access.rights.has('emp.edit') },
+    capabilities: { metadata, add: access.rights.has('emp.add'), edit: access.rights.has('emp.edit'),
+      delete: access.rights.has('emp.delete'), restore: metadata && access.rights.has('emp.delete') },
     ...(metadata ? { counts: rows[0].counts } : {}),
   };
 }

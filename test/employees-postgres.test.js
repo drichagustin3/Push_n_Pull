@@ -190,4 +190,129 @@ test('Employee Management over live HTTP and PostgreSQL', {
     assert.deepEqual((await employeeAudit(empNo)).map(({ action }) => action), ['ADD']);
     assert.deepEqual(await employeeAudit('E-013'), []);
   });
+
+  await t.test('Employee lifecycle preserves profile, separation, Job History and Sales', async () => {
+    const path = endpoint + '/E-010';
+    const restore = path + '/restore';
+    const login = await request('/api/v1/auth/login', undefined, 'POST', {
+      email: 'user@employee-test.example.test', password,
+    });
+    assert.equal(login.status, 200);
+    cookies.user = login.headers.getSetCookie()[0].split(';')[0];
+    await pool.query(`INSERT INTO job(jobcode,jobdesc) VALUES('J010','Fixture job');
+      INSERT INTO department(deptcode,deptname) VALUES('D10','Fixture department');
+      INSERT INTO jobhistory(empno,jobcode,effdate,deptcode,salary)
+        VALUES('E-010','J010','2022-01-01','D10',123.45);
+      INSERT INTO sales(transno,custno,empno,salesdate) VALUES('HRS010',NULL,'E-010','2022-02-01');`);
+    const saved = async () => (await pool.query("SELECT * FROM employee WHERE empno='E-010'")).rows[0];
+    const history = async () => (await pool.query("SELECT * FROM jobhistory WHERE empno='E-010'")).rows;
+    const sales = async () => (await pool.query("SELECT * FROM sales WHERE empno='E-010'")).rows;
+    const directory = async (who, status) => (await (await request(endpoint + '?search=E-010&status=' + status, who)).json());
+    const profileValues = ({ is_deleted, stamp, ...fields }) => fields;
+    const original = await saved();
+    const originalHistory = await history();
+    const originalSales = await sales();
+    assert.ok(original.sepdate);
+    assert.deepEqual((await directory('admin', 'active')).counts, { active: 1, inactive: 0, all: 1 });
+    assert.equal((await request(path, undefined, 'DELETE')).status, 401);
+    assert.equal((await request(restore, undefined, 'POST')).status, 401);
+    assert.equal((await request(path, 'none', 'DELETE')).status, 403);
+    assert.equal((await request(path, 'user', 'DELETE')).status, 403);
+    assert.equal((await request(restore, 'admin', 'POST')).status, 409);
+    assert.equal((await request(endpoint + '/E-999', 'admin', 'DELETE')).status, 404);
+    assert.equal((await request(endpoint + '/E-999/restore', 'admin', 'POST')).status, 404);
+    assert.equal((await request(endpoint + '/%FF', 'admin', 'DELETE')).status, 400);
+    assert.equal((await request(endpoint + '/%2F/restore', 'admin', 'POST')).status, 400);
+    for (const field of ['actor', 'role', 'status', 'stamp', 'sepDate', 'is_deleted']) {
+      assert.equal((await request(path, 'admin', 'DELETE', { [field]: 'forged' })).status, 400);
+      assert.equal((await request(restore, 'admin', 'POST', { [field]: 'forged' })).status, 400);
+    }
+
+    await setRight('user', 'emp.delete', true);
+    const removed = await request(path, 'user', 'DELETE');
+    assert.equal(removed.status, 200);
+    assert.deepEqual(await removed.json(), { employee: { empNo: 'E-010' } });
+    const inactive = await saved();
+    assert.equal(inactive.is_deleted, true);
+    assert.match(inactive.stamp, /^DELETED user@employee-test\.example\.test /);
+    assert.deepEqual(profileValues(inactive), profileValues(original));
+    assert.deepEqual(await history(), originalHistory);
+    assert.deepEqual(await sales(), originalSales);
+    assert.deepEqual((await directory('admin', 'inactive')).counts, { active: 0, inactive: 1, all: 1 });
+    assert.equal((await directory('user', 'inactive')).employees.length, 0);
+    assert.equal((await request(path, 'user', 'DELETE')).status, 404);
+    assert.equal((await request(path, 'admin', 'DELETE')).status, 409);
+    assert.equal((await request(restore, 'user', 'POST')).status, 403);
+    await assert.rejects(pool.query("DELETE FROM employee WHERE empno='E-010'"), { code: 'P0001' });
+
+    const auditBeforeRestore = await employeeAudit('E-010');
+    // Reproduce the legacy inactive-reference cases from the DBA verification script.
+    for (const [relation, code] of [['job', 'J010'], ['department', 'D10']]) {
+      const key = relation === 'job' ? 'jobcode' : 'deptcode';
+      await pool.query("UPDATE jobhistory SET is_deleted=true WHERE empno='E-010'");
+      await pool.query(`UPDATE ${relation} SET is_deleted=true WHERE ${key}=$1`, [code]);
+      await pool.query("UPDATE jobhistory SET is_deleted=false WHERE empno='E-010'");
+      const rejected = await request(restore, 'admin', 'POST');
+      assert.equal(rejected.status, 409);
+      assert.equal((await rejected.json()).error, 'employee_assignment_inactive');
+      assert.deepEqual(await saved(), inactive);
+      assert.deepEqual(await employeeAudit('E-010'), auditBeforeRestore);
+      await pool.query(`UPDATE ${relation} SET is_deleted=false WHERE ${key}=$1`, [code]);
+    }
+    const historyBeforeRestore = await history();
+    assert.equal((await request(restore, 'super', 'POST')).status, 200);
+    const restored = await saved();
+    assert.equal(restored.is_deleted, false);
+    assert.match(restored.stamp, /^RESTORED super@employee-test\.example\.test /);
+    assert.deepEqual(profileValues(restored), profileValues(original));
+    assert.deepEqual(await history(), historyBeforeRestore);
+    assert.deepEqual(await sales(), originalSales);
+    assert.deepEqual((await directory('admin', 'active')).counts, { active: 1, inactive: 0, all: 1 });
+    const audit = await employeeAudit('E-010');
+    assert.deepEqual(audit.map(({ action }) => action), ['ADD','EDIT','DELETE','RESTORE']);
+    assert.equal(audit[2].stamp, inactive.stamp);
+    assert.equal(audit[3].stamp, restored.stamp);
+    assert.equal(audit[2].action_by, 'user@employee-test.example.test');
+    assert.equal(audit[3].action_by, 'super@employee-test.example.test');
+    await setRight('user', 'emp.delete', false);
+    assert.equal((await request(path, 'user', 'DELETE')).status, 403);
+    assert.deepEqual(await employeeAudit('E-010'), audit);
+  });
+
+  await t.test('Concurrent state transitions and failed audit preserve an unseparated Employee', async () => {
+    const path = endpoint + '/E-012';
+    const restore = path + '/restore';
+    const saved = async () => (await pool.query("SELECT * FROM employee WHERE empno='E-012'")).rows[0];
+    const original = await saved();
+    assert.equal(original.sepdate, null);
+
+    await pool.query(`CREATE FUNCTION public.employee_test_state_audit() RETURNS trigger LANGUAGE plpgsql AS $body$
+      BEGIN
+        IF NEW.table_name='employee' AND NEW.record_key='E-012' THEN RAISE EXCEPTION 'fixture audit failure'; END IF;
+        RETURN NEW;
+      END $body$; CREATE TRIGGER employee_fixture_state_failure BEFORE INSERT ON public.audit_log
+      FOR EACH ROW EXECUTE FUNCTION public.employee_test_state_audit()`);
+    try {
+      const rejected = await request(path, 'admin', 'DELETE');
+      assert.equal(rejected.status, 503);
+      assert.doesNotMatch(await rejected.text(), /fixture|trigger/i);
+      assert.deepEqual(await saved(), original);
+      assert.deepEqual((await employeeAudit('E-012')).map(({ action }) => action), ['ADD']);
+    } finally {
+      await pool.query('DROP TRIGGER employee_fixture_state_failure ON public.audit_log; DROP FUNCTION public.employee_test_state_audit()');
+    }
+
+    const deletes = await Promise.all([request(path, 'admin', 'DELETE'), request(path, 'super', 'DELETE')]);
+    assert.deepEqual(deletes.map(({ status }) => status).sort(), [200, 409]);
+    const inactive = await saved();
+    assert.equal(inactive.is_deleted, true);
+    assert.equal(inactive.sepdate, null);
+    const restores = await Promise.all([request(restore, 'admin', 'POST'), request(restore, 'admin', 'POST')]);
+    assert.deepEqual(restores.map(({ status }) => status).sort(), [200, 409]);
+    const restored = await saved();
+    assert.equal(restored.is_deleted, false);
+    assert.equal(restored.sepdate, null);
+    assert.match(restored.stamp, /^RESTORED admin@employee-test\.example\.test /);
+    assert.deepEqual((await employeeAudit('E-012')).map(({ action }) => action), ['ADD','DELETE','RESTORE']);
+  });
 });
