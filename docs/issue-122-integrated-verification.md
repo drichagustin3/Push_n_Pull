@@ -4,9 +4,9 @@
 
 - Baseline `origin/main` at `6bdf6e49515ce44e8f8dc99aca68336491dec24e`.
 - PR #153 seed and verification at `ecbd766`. Customer #154 at `833ad07` and #155 at `6f3a7c2`.
-- Product application integration `fix/S2-product-module-integration` at `9c79e81`, recovered from #95â€“#98. Product DBA branch `fix/S2-DBA-product-state-price-contract` at `f7c3b07`.
+- Product application integration `fix/S2-product-module-integration` at `9c79e81`, recovered from #95–#98. Product DBA branch `fix/S2-DBA-product-state-price-contract` at `f7c3b07`.
 - Department #111 at `4068f14` and Job #113 at `8b3cf41`. Job includes the Department tip. Each merges cleanly onto main. Combining HR with Product requires retaining both HR router imports alongside Product's error-handler import in `src/create-app.js`.
-- Combined test-only commit `76fe79802fca944b8ec1cff4b6613c2da227c4ca` in a detached local worktree. No feature sources are included in PR #153.
+- Original detached integration commit `76fe79802fca944b8ec1cff4b6613c2da227c4ca` is preserved. The Sprint 3 combined test-only commit is `cb781df82fdf0c55bce8b20ac0ca9e4658196e9d`. See the [Sprint 3 handoff](s3-hr-scope-and-publication.md) for refs and fixture prerequisites.
 - Windows, Node 26, PostgreSQL 18 on loopback, Edge via Playwright. All database writes were disposable. HR runners retain their branch snapshot fixtures. No acceptance claim is made for a deployed database.
 
 ## Commands and database prerequisites
@@ -16,17 +16,17 @@ Use a fresh disposable PostgreSQL instance with no prior verification databases.
 ```powershell
 $repo = (Get-Location).Path
 $integration = Join-Path $env:TEMP 'hope122-review'
-git worktree add --detach $integration 76fe79802fca944b8ec1cff4b6613c2da227c4ca
+git worktree add --detach $integration cb781df82fdf0c55bce8b20ac0ca9e4658196e9d
 npm.cmd --prefix $integration ci
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$repo\scripts\verify-issue-122.ps1" -IntegrationRoot $integration -PostgresBin 'C:\Program Files\PostgreSQL\18\bin' -Disposable -IncludeHr
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$repo\scripts\verify-issue-122.ps1" -IntegrationRoot $integration -PostgresBin 'C:\Program Files\PostgreSQL\18\bin' -Disposable -IncludeHr -HrDatabase hopedb_hr_review_test
 Push-Location $integration
 npm.cmd test -- --test-reporter=tap
 Pop-Location
 ```
 
-The combined SHA is local. To reconstruct it from refs, start from main's SHA above, merge the three named Customer/verification PR heads, then the two Product branch heads, then the Job head. Resolve the single route-import conflict by keeping `productsRouter, productBodyError` plus both HR imports. Review each merge in the disposable worktree.
+The combined SHAs are local. Recreate the original tree from main by merging the three named Customer/verification PR heads, the Product branch heads and the Job head. In the route-import conflict, retain the Product router and body-error handler and both HR imports. Recreate the Sprint 3 tree by merging the final HR application and DBA tips into the original combined tree. Provision a fresh database before using `-HrDatabase`. The existing `-IncludeHr` switch runs Department and Job.
 
-The runner completed with exit 0: migrated Customer 11/11, migrated nine-action matrix 15/15, seed 9/9, both HR suites and four Sales SQL notices. The runner applies DBA-02 to a source database, exports its schema without sample rows, then applies DBA-03, DBA-04, DBA-06, the S3-DBA-04 child guard, and the actual Customer and Product migrations to each fresh fixture database. DBA-05's approved roster is provisioned independently for the four-account verification. The separate Product upgrade test also replayed S2-DBA-01, S2-DBA-02 and S2-DBA-03 with their snapshot column prerequisites, then checked the current-price view and as-of RPC. Historical 009 is a verification script and is outside this migration sequence.
+The runner completed with exit 0: migrated Customer 11/11, migrated nine-action matrix 15/15, seed 9/9, Department and Job both passing, Employee and Job History 8/8, and four Sales SQL probe checks. The runner applies DBA-02 to a source database, exports its schema without sample rows, then applies DBA-03, DBA-04, DBA-06, the S3-DBA-04 child guard, and the actual Customer and Product migrations to each fresh fixture database. DBA-05's approved roster is provisioned independently for the four-account verification. The separate Product upgrade test also replayed S2-DBA-01, S2-DBA-02 and S2-DBA-03 with their snapshot column prerequisites, then checked the current-price view and as-of RPC. Historical 009 is a verification script and is outside this migration sequence.
 
 ## Verification results
 
@@ -38,14 +38,14 @@ The runner completed with exit 0: migrated Customer 11/11, migrated nine-action 
 | Product upgrade | Existing price and stamp survive and remain visible via both lookup paths | Imported legacy Product and price remained at 12.34 in the view and as-of RPC. | PASS locally |
 | Department and Job | Run existing permission, audit, and lifecycle suites | Both PostgreSQL runners passed. Alex exercised all six writes and got 403 immediately after each revocation. Edge verified Admin inactive rows, STATUS/STAMP, and Restore availability. The User API omitted inactive rows and metadata. | PASS locally for tested routes and role views |
 | Fixture personas | Seeded Admins and User and an approved DBA-05 Superadmin authenticate in the combined app | Lisa, David, Alex, and one approved roster identity signed in, implemented module access was checked, and Alex was blocked and unblocked through HTTP. The three privileged personas each received the 36-right/five-module navigation catalog. | PASS locally |
-| Employee and Job History | Seven HR rights enforced by actual routes | #124â€“#129 remain open. Employee and Job History database work exists. Matching application routes were absent from the inspected branch heads. | BLOCKED |
+| Employee and Job History | Seven additional HR rights enforced by actual routes | 8/8 opt-in HTTP/PostgreSQL tests. Edge exercised both role views, Add/Edit, Delete/Restore and the Job History timeline. PostgreSQL confirmed restored Employee and Job History rows. | PASS locally |
 | Sales | Seven rights, rejected missing/inactive references, atomic API writes, correct historical totals | Existing SQL probe establishes missing FK rejection and rollback at database scope. Workspace KPI evidence covers historical pricing. No matching Sales application routes or reviewed implementation refs found. | API BLOCKED |
 | Reports | Seven rights, filters, reconciliation against Sales | No matching report routes or implementation refs found. | BLOCKED |
-| Regression | No new failures | Combined default run reported 178 pass, 0 fail, 19 opt-in/platform skips. The baseline Product form assertion passes with the recovered renderer's fail-closed fallback and mounted action scripts. The opt-in Workspace root-landing assertion remains a recorded baseline failure. | Default PASS locally |
+| Regression | No new failures | Sprint 3 combined default run reported 178 pass, 0 fail, 20 opt-in/platform skips. The added skip is the separately passing Employee and Job History suite. The recovered Product renderer passes the original form assertion. The opt-in Workspace root-landing assertion remains a recorded baseline failure. | Default PASS locally |
 
 ## Individual rights matrix
 
-PASS below means the migrated HTTP suite verified granted and revoked requests. Customer and Product browser scenarios are separate evidence and do not imply every individual button was exercised under every grant. For Department and Job, the original HTTP suites cover wrong-right behavior, and a separate combined persona run verified grant and immediate revocation of all six writes. The remaining rights are catalogued, with no operation to test on the available refs.
+PASS means an HTTP test verified a granted action and a denied request after revocation. Combined coverage is **22/36** (Customer 3/3, Product 6/6, Human Resources 13/13, Sales 0/7 and Reports 0/7). Browser scenarios cover representative role views and lifecycle flows.
 
 | Right code | Module | UI action | API route | Granted result | Revoked result | Status |
 |---|---|---|---|---|---|---|
@@ -64,32 +64,32 @@ PASS below means the migrated HTTP suite verified granted and revoked requests. 
 | `job.add` | HR | Add Job | POST /api/hr/jobs | 201 | 403 after revocation | API PASS; role views checked in Edge |
 | `job.edit` | HR | Edit Job | PUT /api/hr/jobs/:jobCode | 200 | 403 after revocation | API PASS; role views checked in Edge |
 | `job.delete` | HR | Delete Job | DELETE /api/hr/jobs/:jobCode | 200 | 403 after revocation | API PASS; role views checked in Edge |
-| `emp.add` | HR | Employee action | Unavailable | â€” | â€” | BLOCKED |
-| `emp.edit` | HR | Employee action | Unavailable | â€” | â€” | BLOCKED |
-| `emp.delete` | HR | Employee action | Unavailable | â€” | â€” | BLOCKED |
-| `jobhistory.view` | HR | Job History action | Unavailable | â€” | â€” | BLOCKED |
-| `jobhistory.add` | HR | Job History action | Unavailable | â€” | â€” | BLOCKED |
-| `jobhistory.edit` | HR | Job History action | Unavailable | â€” | â€” | BLOCKED |
-| `jobhistory.delete` | HR | Job History action | Unavailable | â€” | â€” | BLOCKED |
-| `sale.add` | Sales | Sale action | Unavailable | â€” | â€” | BLOCKED |
-| `sale.edit` | Sales | Sale action | Unavailable | â€” | â€” | BLOCKED |
-| `sale.delete` | Sales | Sale action | Unavailable | â€” | â€” | BLOCKED |
-| `saledetail.view` | Sales | Sale detail action | Unavailable | â€” | â€” | BLOCKED |
-| `saledetail.add` | Sales | Sale detail action | Unavailable | â€” | â€” | BLOCKED |
-| `saledetail.edit` | Sales | Sale detail action | Unavailable | â€” | â€” | BLOCKED |
-| `saledetail.delete` | Sales | Sale detail action | Unavailable | â€” | â€” | BLOCKED |
-| `report.top_customers` | Reports | Top Customers | Unavailable | â€” | â€” | BLOCKED |
-| `report.product_master` | Reports | Product Master List | Unavailable | â€” | â€” | BLOCKED |
-| `report.top_products` | Reports | Top Products | Unavailable | â€” | â€” | BLOCKED |
-| `report.active_emp` | Reports | Active Employees | Unavailable | â€” | â€” | BLOCKED |
-| `report.all_emp` | Reports | All Employees | Unavailable | â€” | â€” | BLOCKED |
-| `report.emp_job_history` | Reports | Employee Job History | Unavailable | â€” | â€” | BLOCKED |
-| `report.top_sales` | Reports | Top Sales | Unavailable | â€” | â€” | BLOCKED |
+| `emp.add` | HR | Add Employee | POST /api/hr/employees | 201 | 403 after revocation | PASS |
+| `emp.edit` | HR | Edit Employee | PUT /api/hr/employees/:empNo | 200 | 403 after revocation | PASS |
+| `emp.delete` | HR | Delete Employee | DELETE /api/hr/employees/:empNo | 200 | 403 after revocation | PASS |
+| `jobhistory.view` | HR | View Timeline | GET /api/hr/employees/:empNo/history | 200 | 403 after revocation | PASS |
+| `jobhistory.add` | HR | Add History | POST /api/hr/employees/:empNo/history | 201 | 403 after revocation | PASS |
+| `jobhistory.edit` | HR | Edit History | PUT /api/hr/employees/:empNo/history/:jobCode/:effDate | 200 | 403 after revocation | PASS |
+| `jobhistory.delete` | HR | Delete History | DELETE /api/hr/employees/:empNo/history/:jobCode/:effDate | 200 | 403 after revocation | PASS |
+| `sale.add` | Sales | Sale action | Unavailable | — | — | BLOCKED |
+| `sale.edit` | Sales | Sale action | Unavailable | — | — | BLOCKED |
+| `sale.delete` | Sales | Sale action | Unavailable | — | — | BLOCKED |
+| `saledetail.view` | Sales | Sale detail action | Unavailable | — | — | BLOCKED |
+| `saledetail.add` | Sales | Sale detail action | Unavailable | — | — | BLOCKED |
+| `saledetail.edit` | Sales | Sale detail action | Unavailable | — | — | BLOCKED |
+| `saledetail.delete` | Sales | Sale detail action | Unavailable | — | — | BLOCKED |
+| `report.top_customers` | Reports | Top Customers | Unavailable | — | — | BLOCKED |
+| `report.product_master` | Reports | Product Master List | Unavailable | — | — | BLOCKED |
+| `report.top_products` | Reports | Top Products | Unavailable | — | — | BLOCKED |
+| `report.active_emp` | Reports | Active Employees | Unavailable | — | — | BLOCKED |
+| `report.all_emp` | Reports | All Employees | Unavailable | — | — | BLOCKED |
+| `report.emp_job_history` | Reports | Employee Job History | Unavailable | — | — | BLOCKED |
+| `report.top_sales` | Reports | Top Sales | Unavailable | — | — | BLOCKED |
 
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.
 2. Review the Product DBA and application branches separately. Suggested titles: **Add the Product and Price History database contract** and **Integrate Sprint 2 Product and Price History**. Apply `20261129130000_product_state_price_contract.sql` after the Customer migration and the existing DBA prerequisites, then merge and deploy the Product application integration. Check on an approved schema clone first, including historical view dependencies, runtime SELECT/INSERT/UPDATE rights, audit writes, and Sales Detail/Price History table-lock permissions.
-3. Review #111 before #113. Keep the Product body-error handling and both HR routers when the branches meet. Verify the HR snapshot-backed schema prerequisites in staging. Implement Employee #124â€“#126 with the current rights, then Job History #127â€“#129 with explicit history-view gating before exposing salary data.
+3. Review #111 before #113, the separate HR DBA migration, then the Employee and Job History stack (#124 through #129). Verify the snapshot-backed schema prerequisites and the trusted application role's access in staging before releasing the HR routes.
 4. Locate or assign Sprint 4 Sales and Reports implementations. Test Sales first with transactional writes, active-reference checks and known effective dates, then reconcile reports with the same date filters and fixtures.
 5. Keep Issue #122 open. No shared migration, merge, or unreviewed deployment was performed.

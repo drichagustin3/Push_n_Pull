@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$IntegrationRoot,
     [Parameter(Mandatory = $true)][string]$PostgresBin,
     [Parameter(Mandatory = $true)][switch]$Disposable,
-    [switch]$IncludeHr
+    [switch]$IncludeHr,
+    [ValidatePattern('^hopedb_hr_[a-z0-9]+_test$')][string]$HrDatabase
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,7 +34,8 @@ function Invoke-NodeTest([string]$File) {
 $originalEnvironment = @{}
 foreach ($key in @('PGDATABASE','PGSSLMODE','NODE_ENV','CUSTOMER_STATES_INTEGRATION',
     'CUSTOMER_STATES_MIGRATED','ACTION_RIGHTS_INTEGRATION','ACTION_RIGHTS_MIGRATED',
-    'HOPE_TEST_SEED_INTEGRATION','HOPE_TEST_SEED_DATABASE_URL','HOPE_TEST_PG_BIN')) {
+    'HOPE_TEST_SEED_INTEGRATION','HOPE_TEST_SEED_DATABASE_URL','HOPE_TEST_PG_BIN',
+    'EMPLOYEE_INTEGRATION')) {
     $originalEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
 }
 
@@ -90,6 +92,12 @@ try {
             & python "database/tests/run_$module.py"
             if ($LASTEXITCODE) { throw "$module runner failed with exit $LASTEXITCODE" }
         }
+    }
+
+    if ($HrDatabase) {
+        $env:PGDATABASE = $HrDatabase
+        $env:EMPLOYEE_INTEGRATION = '1'
+        Invoke-NodeTest 'test/employees-postgres.test.js'
     }
 } finally {
     Pop-Location
