@@ -103,6 +103,14 @@ Employee Delete/Restore at `eb8c0527dfffe6463108ca0bc6fe8f942181917c` is based o
 - PostgreSQL verified that profile data and separation dates survive both transitions, linked Job History and Sales rows stay intact, inactive Job and Department references each prevent restore, concurrent attempts commit once, and a failed audit insert rolls back the state. Row stamps are `DELETED` and `RESTORED` under the reviewed migration. Audit actions are `DELETE` and `RESTORE`. Issue #127 specifies an `EDITED` row stamp on restore, which remains a contract question for DBA review.
 - Edge verified Admin cancellation, Delete, shaded Inactive rows and counts, Restore, and separation preservation. Alex could Delete with a grant, was denied Restore, and received 403 on direct Delete after revocation.
 
+## Scoped S3-DEV-06 follow-up
+
+Job History at `21b6261f670a0b36f28020c58489c4bca1178afa`, based on PR #158 at `eb8c052`, independently verified the four canonical rights. Grants returned View 200, Add 201, Edit 200 and Delete 200. Revoking each right returned 403. The View checks also verified that unauthorized responses and workspace HTML omit salary, that a write-only User cannot read history, and that a User with View sees active rows without privileged metadata. Restore remains privileged and does not add a right. The scoped sequence reaches **22/36**, including **13/13 HR rights**.
+
+- Default regression reported 149 passed, zero failed and 14 skipped. The opt-in Employee suite passed 11/11 on a fresh clone of the ordered HR migration fixture. The original DBA script passed all nine checks. Department and Job PostgreSQL suites both passed. Opt-in Auth, User Management and Rights passed 20/20 after loading the required synthetic Employee fixture.
+- PostgreSQL verified keyed chronological history, the active effective-date constraint, active lookup row locking, duplicate-safe transactions, preserved references, and rollback when audit writing fails. Job History restores use the `EDITED` row stamp and the `RESTORE` audit action under migration `b048c49`.
+- Edge verified Admin Add/Edit/Delete/Restore, promotion/transfer, active lookup selections and Cancel. Alex exercised all four rights with grants, received 403 after each revocation, and was denied Restore.
+
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.
