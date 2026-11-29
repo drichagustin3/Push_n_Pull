@@ -86,6 +86,14 @@ PASS means an HTTP test verified a granted action and a denied request after rev
 | `report.emp_job_history` | Reports | Employee Job History | Unavailable | — | — | BLOCKED |
 | `report.top_sales` | Reports | Top Sales | Unavailable | — | — | BLOCKED |
 
+## Scoped S3-DEV-04 follow-up
+
+Employee Create/Edit at `9585fe699bf99f5418a1dd925984fe2d03b0fc37`, based on PR #156 at `f6af48a`, independently reverified `emp.add` and `emp.edit` using the separate HR DBA migration at `b048c49`. Granted POST and PUT returned 201 and 200. Both returned 403 immediately after revocation. These two rights bring the original 15-right tranche to 17/36. The earlier 22/36 reports the broader detached checkout identified above.
+
+- Default regression: `npm.cmd test -- --test-reporter=tap` reported 149 passed, zero failed, and 14 skipped.
+- Live Employee suite: set `EMPLOYEE_INTEGRATION=1` and run `node --test --test-reporter=tap test/employees-postgres.test.js` with a freshly cloned, empty `hopedb_hr_*_test` database prepared using the [disposable HR instructions](s3-hr-scope-and-publication.md#disposable-hr-verification). The actual HR migration was applied locally and 5/5 passed. Joint profile and audit rollback, concurrent duplicates, blocked accounts, and role-specific masking were checked.
+- Edge verified Admin create and edit with both stamps, separation date validation, active status after separation, and Alex's controls and API denials after grant changes. Department and Job PostgreSQL runners also passed independently.
+
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.
