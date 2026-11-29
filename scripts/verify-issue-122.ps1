@@ -3,7 +3,10 @@ param(
     [Parameter(Mandatory = $true)][string]$PostgresBin,
     [Parameter(Mandatory = $true)][switch]$Disposable,
     [switch]$IncludeHr,
-    [ValidatePattern('^hopedb_hr_[a-z0-9]+_test$')][string]$HrDatabase
+    [ValidatePattern('^hopedb_hr_[a-z0-9]+_test$')][string]$HrDatabase,
+    [ValidatePattern('^hopedb_hr_[a-z0-9]+_test$')][string]$HrPrivacyDatabase,
+    [string]$EdgePlaywright,
+    [string]$EdgeEvidenceDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,6 +14,12 @@ if (!$Disposable -or $env:PGHOST -ne '127.0.0.1' -or
     !$env:PGUSER -or $env:PGPORT -notmatch '^\d{1,5}$' -or
     [int]$env:PGPORT -lt 1 -or [int]$env:PGPORT -gt 65535) {
     throw 'Set PGHOST=127.0.0.1, PGUSER and PGPORT for an isolated instance and pass -Disposable.'
+}
+if ($HrPrivacyDatabase -and $HrPrivacyDatabase -eq $HrDatabase) {
+    throw 'The Employee and HR privacy suites need separate fresh fixture databases.'
+}
+if (($EdgePlaywright -or $EdgeEvidenceDirectory) -and !$HrPrivacyDatabase) {
+    throw 'Supply -HrPrivacyDatabase to enable the HR privacy and Edge checks.'
 }
 $migrations = @(
     '20261116070000_dba03_rbac_schema.sql',
@@ -35,7 +44,8 @@ $originalEnvironment = @{}
 foreach ($key in @('PGDATABASE','PGSSLMODE','NODE_ENV','CUSTOMER_STATES_INTEGRATION',
     'CUSTOMER_STATES_MIGRATED','ACTION_RIGHTS_INTEGRATION','ACTION_RIGHTS_MIGRATED',
     'HOPE_TEST_SEED_INTEGRATION','HOPE_TEST_SEED_DATABASE_URL','HOPE_TEST_PG_BIN',
-    'EMPLOYEE_INTEGRATION')) {
+    'EMPLOYEE_INTEGRATION','HR_PRIVACY_INTEGRATION','HR_PRIVACY_PLAYWRIGHT',
+    'HR_PRIVACY_EVIDENCE')) {
     $originalEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
 }
 
@@ -98,6 +108,14 @@ try {
         $env:PGDATABASE = $HrDatabase
         $env:EMPLOYEE_INTEGRATION = '1'
         Invoke-NodeTest 'test/employees-postgres.test.js'
+    }
+
+    if ($HrPrivacyDatabase) {
+        $env:PGDATABASE = $HrPrivacyDatabase
+        $env:HR_PRIVACY_INTEGRATION = '1'
+        $env:HR_PRIVACY_PLAYWRIGHT = $EdgePlaywright
+        $env:HR_PRIVACY_EVIDENCE = $EdgeEvidenceDirectory
+        Invoke-NodeTest 'test/hr-rbac-privacy-postgres.test.js'
     }
 } finally {
     Pop-Location

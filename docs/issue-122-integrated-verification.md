@@ -119,6 +119,14 @@ Employee Profile and Job Timeline at `39f649c42c381889c930c5b58212a40e86bbfcf5` 
 - Default regression reported 149 passed, zero failed and 14 skipped on the feature branch, and 178 passed, zero failed and 20 skipped on the combined checkout. The standalone Employee integration passed 12/12, Auth/User Management/Rights passed 20/20, and the merged DBA integrity script passed 9/9.
 - Profile data requires HR access and follows directory visibility. Timeline and salary still require `jobhistory.view`. Edge verified Admin and Alex views, historical ordering and future assignments, inherited mutation refresh, empty and restricted profiles, and protected data removal after revoked View and logout with browser Back. The new profile contributes evidence for existing rights.
 
+## Scoped S3-DEV-08 follow-up
+
+The final detached integration checkout is `3e1cdf48ad0ecb12b9315bdb267d06080063b99d`, with S3-DEV-08 `b4518c8` stacked on PR #160 at `39f649c`. The local count remains **22/36** (Customer 3/3, Product 6/6, HR 13/13, Sales 0/7 and Reports 0/7).
+
+- The extended runner exited 0 on the actual migrated fixture. Customer 11/11, Customer/Product matrix 15/15, seed 9/9, Department and Job passed, Employee/Profile 12/12, and the final HR rights matrix 17/17 with Edge. The matrix independently confirmed all 13 HR grants, 403 after revocation, controls, salary isolation, and unchanged HR data and audit records on denial.
+- Default regression was 149 passed, 0 failed, 15 skipped on the feature branch and 178 passed, 0 failed, 21 skipped on the combined checkout. Standalone opt-in Auth/User/Rights passed 20/20, and the original DBA SQL passed 9/9. The Workspace root assertion at line 86 reproduced on both parent and final combined checkouts.
+- The release requires review and integration of the stacked PRs, the separate HR migration, and direct Data API role and grant verification on the approved shared target. The [final HR security evidence](s3-dev-08-hr-security-verification.md) contains the route and role matrices, reproduction commands, skip disposition and rollout prerequisites.
+
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.
