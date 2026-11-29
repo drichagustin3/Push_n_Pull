@@ -83,7 +83,14 @@ test('Workspace navigation, exact-action RBAC and live metrics', {
     assert.equal((await api('/users', cookies.user)).status, 403);
     const userPage = await api('/users', cookies.admin); assert.equal(userPage.status, 200); assert.match(await userPage.text(), /workspaceNav/);
     const account = await api('/account', cookies.user); assert.equal(account.status, 200); assert.match(await account.text(), /workspaceTiles/);
-    assert.equal((await api('/')).headers.get('location'), '/account');
+    const landing = await api('/');
+    assert.equal(landing.status, 200);
+    assert.equal(landing.headers.get('location'), null);
+    assert.match(landing.headers.get('content-type'), /text\/html/);
+    const landingHtml = await landing.text();
+    assert.match(landingHtml, /id="loginModal"/);
+    assert.match(landingHtml, /id="loginEmail"/);
+    assert.match(landingHtml, /id="loginPassword"/);
     assert.equal((await api('/workspace.html', cookies.user)).status, 404);
   });
   await t.test('one right grants its module only; exact actions, malformed/client-supplied roles and live revocation remain enforced', async () => {
