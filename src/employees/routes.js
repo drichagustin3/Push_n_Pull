@@ -6,6 +6,7 @@ const { employeeNumber, validateEmployee, requireHrWriteRequest, invalid, hasCon
 const { writeEmployee, changeEmployeeState } = require('./mutations');
 const { validateHistory, historyKey, writeHistory } = require('./history-mutations');
 const { readHistory } = require('./history-service');
+const { withHrAccess } = require('./transactions');
 
 const endpoint = '/api/hr/employees';
 
@@ -31,10 +32,12 @@ function employeesRouter(pool, config, sessions) {
     next();
   }, sessions);
   router.get(endpoint, authorization.requireModuleAccess(moduleCode), async (req, res) => {
-    res.json(await listEmployees(pool, req.access, employeeFilter(req.query)));
+    const filter = employeeFilter(req.query);
+    res.json(await withHrAccess(pool, req.auth, {}, (client, access) => listEmployees(client, access, filter)));
   });
   router.get(endpoint + '/:empNo', authorization.requireModuleAccess(moduleCode), async (req, res) => {
-    res.json(await readEmployeeProfile(pool, req.access, employeeNumber(req.params.empNo)));
+    const empNo = employeeNumber(req.params.empNo);
+    res.json(await withHrAccess(pool, req.auth, {}, (client, access) => readEmployeeProfile(client, access, empNo)));
   });
   router.post(endpoint, authorization.requireRight('emp.add'), async (req, res) => {
     requireHrWriteRequest(req, config);
@@ -58,7 +61,8 @@ function employeesRouter(pool, config, sessions) {
   const history = endpoint + '/:empNo/history';
   const entry = history + '/:jobCode/:effDate';
   router.get(history, authorization.requireRight('jobhistory.view'), async (req, res) => {
-    res.json(await readHistory(pool, req.access, employeeNumber(req.params.empNo)));
+    const empNo = employeeNumber(req.params.empNo);
+    res.json(await withHrAccess(pool, req.auth, { right: 'jobhistory.view' }, (client, access) => readHistory(client, access, empNo)));
   });
   for (const [method, path, operation] of [['post', history, 'add'], ['put', entry, 'edit'],
     ['delete', entry, 'delete'], ['post', entry + '/restore', 'restore']]) {

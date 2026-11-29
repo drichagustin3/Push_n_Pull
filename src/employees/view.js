@@ -44,6 +44,7 @@ function employeeProfilePage(empNo) {
       <dl id="employeeProfile" hidden></dl>
       <section id="jobTimeline" aria-labelledby="jobTimelineTitle" hidden>
       <h2 id="jobTimelineTitle">Job Timeline</h2>
+      <p>Job History and compensation are private. Access requires the View Job History permission under the ERP data privacy policy.</p>
       <button id="historyAdd" type="button" hidden>Add history entry</button>
       <p id="historyFeedback" role="status" aria-live="polite">Loading Job History…</p>
       <p id="historyNotice" role="status" aria-live="polite"></p>
