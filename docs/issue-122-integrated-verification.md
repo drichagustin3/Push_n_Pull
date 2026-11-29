@@ -94,6 +94,15 @@ Employee Create/Edit at `9585fe699bf99f5418a1dd925984fe2d03b0fc37`, based on PR 
 - Live Employee suite: set `EMPLOYEE_INTEGRATION=1` and run `node --test --test-reporter=tap test/employees-postgres.test.js` with a freshly cloned, empty `hopedb_hr_*_test` database prepared using the [disposable HR instructions](s3-hr-scope-and-publication.md#disposable-hr-verification). The actual HR migration was applied locally and 5/5 passed. Joint profile and audit rollback, concurrent duplicates, blocked accounts, and role-specific masking were checked.
 - Edge verified Admin create and edit with both stamps, separation date validation, active status after separation, and Alex's controls and API denials after grant changes. Department and Job PostgreSQL runners also passed independently.
 
+## Scoped S3-DEV-05 follow-up
+
+Employee Delete/Restore at `eb8c0527dfffe6463108ca0bc6fe8f942181917c` is based on PR #157 at `9585fe6`. The granted `emp.delete` request returned 200 and returned 403 after revocation. Restore returned 200 for Admin and Superadmin and 403 for a standard User with `emp.delete`. This advances the scoped 17-right sequence to 18/36. The broader detached checkout above retains its original 22/36 result.
+
+- Default regression: `npm.cmd test -- --test-reporter=tap` reported 149 passed, zero failed, and 14 skipped. Both Department and Job PostgreSQL runners passed.
+- The live Employee suite passed 7/7 with `EMPLOYEE_INTEGRATION=1` on fresh local PostgreSQL after applying HR migrations 010 through 013 and the separate HR contract at `b048c49`. The original `database/verify/verify_hr_referential_integrity.sql` passed all nine checks on the disposable fixture.
+- PostgreSQL verified that profile data and separation dates survive both transitions, linked Job History and Sales rows stay intact, inactive Job and Department references each prevent restore, concurrent attempts commit once, and a failed audit insert rolls back the state. Row stamps are `DELETED` and `RESTORED` under the reviewed migration. Audit actions are `DELETE` and `RESTORE`. Issue #127 specifies an `EDITED` row stamp on restore, which remains a contract question for DBA review.
+- Edge verified Admin cancellation, Delete, shaded Inactive rows and counts, Restore, and separation preservation. Alex could Delete with a grant, was denied Restore, and received 403 on direct Delete after revocation.
+
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.

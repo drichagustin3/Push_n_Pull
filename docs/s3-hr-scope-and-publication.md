@@ -20,7 +20,7 @@ Ask the maintainer to align the issue bodies with the scoped PRs and confirm whe
 
 ## Proposed HR PRs
 
-The table above records the tested ancestry of the original combined checkout. The independently reverified S3-DEV-04 tip is now `9585fe6`, still based on `f6af48a`. The later local branches keep their original history and will need to adopt the new S3-DEV-04 tip when their review begins. See the [scoped follow-up evidence](issue-122-integrated-verification.md#scoped-s3-dev-04-follow-up).
+The table above records the tested ancestry of the original combined checkout. The independently reverified S3-DEV-04 tip is `9585fe6`, based on `f6af48a`. The independently reverified S3-DEV-05 tip is `eb8c052`, based on `9585fe6`. Later local branches retain their original history pending review. See the [scoped S3-DEV-04 evidence](issue-122-integrated-verification.md#scoped-s3-dev-04-follow-up) and the [scoped S3-DEV-05 evidence](issue-122-integrated-verification.md#scoped-s3-dev-05-follow-up).
 
 Use each preceding branch as the next PR's base. The first PR targets the Job branch. Retarget each PR as its base is integrated. The HR DBA PR targets main independently and is a runtime dependency of the Employee stack. Use `Refs #<issue>` to preserve issue state for acceptance review.
 
