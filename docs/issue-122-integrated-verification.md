@@ -111,6 +111,14 @@ Job History at `21b6261f670a0b36f28020c58489c4bca1178afa`, based on PR #158 at `
 - PostgreSQL verified keyed chronological history, the active effective-date constraint, active lookup row locking, duplicate-safe transactions, preserved references, and rollback when audit writing fails. Job History restores use the `EDITED` row stamp and the `RESTORE` audit action under migration `b048c49`.
 - Edge verified Admin Add/Edit/Delete/Restore, promotion/transfer, active lookup selections and Cancel. Alex exercised all four rights with grants, received 403 after each revocation, and was denied Restore.
 
+## Scoped S3-DEV-07 follow-up
+
+Employee Profile and Job Timeline at `39f649c42c381889c930c5b58212a40e86bbfcf5` is based on PR #159 at `21b6261`. The latest disposable integration checkout is `a3c1641c922ccbb61a767847ea076f883e0e674f`, formed by merging the S3-DEV-07 tip and the separate HR DBA branch into the original `76fe798` integration tree. The previous integrated results remain recorded above.
+
+- The latest checkout reconfirmed **22/36** rights (Customer 3/3, Product 6/6, HR 13/13, Sales 0/7 and Reports 0/7). The extended runner exited 0, with Customer 11/11, Customer/Product matrix 15/15, seed 9/9, Department and Job both passing, and Employee/Job History 12/12. A separate run checked all six Department and Job writes with a grant and immediately after revocation.
+- Default regression reported 149 passed, zero failed and 14 skipped on the feature branch, and 178 passed, zero failed and 20 skipped on the combined checkout. The standalone Employee integration passed 12/12, Auth/User Management/Rights passed 20/20, and the merged DBA integrity script passed 9/9.
+- Profile data requires HR access and follows directory visibility. Timeline and salary still require `jobhistory.view`. Edge verified Admin and Alex views, historical ordering and future assignments, inherited mutation refresh, empty and restricted profiles, and protected data removal after revoked View and logout with browser Back. The new profile contributes evidence for existing rights.
+
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.
