@@ -494,4 +494,67 @@ test('Employee Management over live HTTP and PostgreSQL', {
       await write;
     }
   });
+
+  await t.test('Employee Profile filters fields independently of the authorized timeline', async () => {
+    const profile = endpoint + '/E-010';
+    const page = '/workspace/human_resources/employees/E-010';
+    await pool.query('UPDATE app_user SET blocked=false WHERE user_id=$1', [ids.user]);
+    await setRight('user', 'jobhistory.view', false);
+    const login = await request('/api/v1/auth/login', undefined, 'POST', {
+      email: 'user@employee-test.example.test', password,
+    });
+    assert.equal(login.status, 200);
+    cookies.user = login.headers.getSetCookie()[0].split(';')[0];
+    assert.equal((await request(profile)).status, 401);
+    assert.equal((await request(profile, 'none')).status, 403);
+    assert.equal((await request(page, 'none')).status, 403);
+
+    const userProfile = await request(profile, 'user');
+    assert.equal(userProfile.status, 200);
+    assert.equal(userProfile.headers.get('cache-control'), 'no-store');
+    const publicData = await userProfile.json();
+    assert.equal(publicData.canViewHistory, false);
+    assert.deepEqual(Object.keys(publicData.employee).sort(), ['empNo','firstName','gender','hireDate','lastName','sepDate']);
+    assert.equal(publicData.employee.sepDate, '2025-01-01');
+    assert.equal((await request(profile + '/history', 'user')).status, 403);
+    assert.equal((await request(page + '/history', 'user')).status, 403);
+    for (const who of ['admin', 'super']) {
+      const { employee } = await (await request(profile, who)).json();
+      assert.equal(employee.empNo, 'E-010');
+      assert.equal(employee.birthDate, '1990-02-03');
+      assert.equal(employee.status, 'active');
+      assert.match(employee.stamp, /^RESTORED /);
+      assert.equal((await request(endpoint + '/E-002', who)).status, 200);
+      assert.equal((await request('/workspace/human_resources/employees/E-002', who)).status, 200);
+    }
+    for (const number of ['E-999','E-002']) {
+      assert.equal((await request(endpoint + '/' + number, 'user')).status, 404);
+      assert.equal((await request('/workspace/human_resources/employees/' + number, 'user')).status, 404);
+    }
+    assert.equal((await request(endpoint + '/E%2F', 'admin')).status, 400);
+    assert.equal((await request('/workspace/human_resources/employees/E%2F', 'admin')).status, 400);
+    const html = await request(page, 'admin');
+    assert.equal(html.status, 200);
+    assert.equal(html.headers.get('cache-control'), 'no-store');
+    assert.match(await html.text(), /id="employeeProfile"/);
+    const shell = await request(page, 'user');
+    assert.doesNotMatch(await shell.text(), /1990-02-03|12345\.67|99999999\.99/);
+
+    await setRight('user', 'jobhistory.view', true);
+    const { history } = await (await request(profile + '/history', 'user')).json();
+    assert.deepEqual(history.map(({ effDate }) => effDate), ['2100-05-01','2024-04-03','2022-01-01']);
+    assert.equal(history.length, new Set(history.map(({ effDate, jobCode }) => `${effDate}|${jobCode}`)).size);
+    const { jobCode, jobDescription, deptCode, departmentName } = history[1];
+    assert.deepEqual({ jobCode, jobDescription, deptCode, departmentName },
+      { jobCode: 'J010', jobDescription: 'Fixture job', deptCode: 'D12', departmentName: 'Active dept' });
+    const empty = await (await request(endpoint + '/E-003/history', 'user')).json();
+    assert.deepEqual(empty.history, []);
+    const other = await (await request(endpoint + '/E-012/history', 'user')).json();
+    assert.deepEqual(other.history.map(({ effDate }) => effDate), ['2100-05-01']);
+    await setRight('user', 'jobhistory.view', false);
+    assert.deepEqual(await (await request(profile, 'user')).json(), publicData);
+    const denied = await request(profile + '/history', 'user');
+    assert.equal(denied.status, 403);
+    assert.doesNotMatch(await denied.text(), /12345\.67|99999999\.99/);
+  });
 });

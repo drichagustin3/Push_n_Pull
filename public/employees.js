@@ -26,8 +26,7 @@
   }
 
   function render(data) {
-    const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore, history: canViewHistory } = data.capabilities;
-    const showActions = canEdit || canDelete || canRestore || canViewHistory;
+    const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore } = data.capabilities;
     statusFilter.hidden = !metadata;
     add.hidden = !canAdd;
     if (dialog.open && !saving && !(editing ? canEdit : canAdd)) dialog.close();
@@ -47,35 +46,34 @@
       heading.scope = 'col';
       headings.append(heading);
     }
-    if (showActions) headings.append(cell('th', 'Actions'));
+    const actionsHeading = cell('th', 'Actions');
+    actionsHeading.scope = 'col';
+    headings.append(actionsHeading);
     head.replaceChildren(headings);
     for (const employee of data.employees) {
       const row = document.createElement('tr');
       if (employee.status === 'inactive') row.className = 'employee-inactive';
       for (const [key] of columns) row.append(cell('td', employee[key]));
-      if (showActions) {
-        const actions = document.createElement('td');
-        if (canViewHistory) {
-          const history = cell('a', 'Job History');
-          history.href = '/workspace/human_resources/employees/' + encodeURIComponent(employee.empNo) + '/history';
-          actions.append(history);
-        }
-        if (canEdit && employee.status !== 'inactive') {
-          const edit = cell('button', 'Edit');
-          edit.type = 'button';
-          edit.addEventListener('click', () => openEditor(employee));
-          actions.append(edit);
-        }
-        const restore = employee.status === 'inactive';
-        if (restore ? canRestore : canDelete) {
-          const toggle = cell('button', restore ? 'Restore' : 'Delete');
-          toggle.type = 'button';
-          toggle.disabled = pendingState.has(employee.empNo);
-          toggle.addEventListener('click', () => { void changeState(employee.empNo, restore, toggle); });
-          actions.append(toggle);
-        }
-        row.append(actions);
+      const actions = document.createElement('td');
+      const profile = cell('a', 'Profile');
+      profile.href = '/workspace/human_resources/employees/' + encodeURIComponent(employee.empNo);
+      profile.setAttribute('aria-label', 'View profile for ' + employee.empNo);
+      actions.append(profile);
+      if (canEdit && employee.status !== 'inactive') {
+        const edit = cell('button', 'Edit');
+        edit.type = 'button';
+        edit.addEventListener('click', () => openEditor(employee));
+        actions.append(edit);
       }
+      const restore = employee.status === 'inactive';
+      if (restore ? canRestore : canDelete) {
+        const toggle = cell('button', restore ? 'Restore' : 'Delete');
+        toggle.type = 'button';
+        toggle.disabled = pendingState.has(employee.empNo);
+        toggle.addEventListener('click', () => { void changeState(employee.empNo, restore, toggle); });
+        actions.append(toggle);
+      }
+      row.append(actions);
       body.append(row);
     }
     table.hidden = data.employees.length === 0;

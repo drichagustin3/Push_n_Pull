@@ -1,10 +1,8 @@
 const { AuthError } = require('../auth/service');
 const { forbidden } = require('../rbac/service');
-const { employeeColumns, employeeMetadata, canSeeMetadata, serializeEmployee } = require('./service');
+const { employeeColumns, employeeMetadata, canSeeMetadata, serializeEmployee, employeeNotFound } = require('./service');
 const { invalid, validateEmployeeDates } = require('./validation');
 const { withHrWrite, checkStamp, schemaUnavailable } = require('./transactions');
-
-const employeeNotFound = () => new AuthError(404, 'employee_not_found', 'Employee not found.');
 
 async function writeEmployee(pool, auth, data, number) {
   const creating = number === undefined;
