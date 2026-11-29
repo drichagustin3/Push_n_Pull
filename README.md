@@ -49,7 +49,7 @@ An **ERP (Enterprise Resource Planning)** system replaces separate spreadsheets 
 | :--- | :--- |
 | **Aldrich Rodolf Agustin** | 🥇 `Scrum Master` |
 | **Ashley Nicole Marticio** | 🎨 `UI/UX Developer` |
-| **_** | ⚙️ `Backend Developer` |
+| **Ricky Joe Sanglay** | ⚙️ `Backend Developer` |
 | `Shared Role` | 🗄️ `DB Admin` |
 | `Shared Role` | 🔍 `Tester` |
 
