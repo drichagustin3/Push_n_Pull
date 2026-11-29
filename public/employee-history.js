@@ -22,6 +22,15 @@
     return element;
   }
 
+  function clearEditor() {
+    form.reset();
+    form.elements.jobCode.replaceChildren();
+    form.elements.deptCode.replaceChildren();
+    editing = undefined;
+    error.textContent = '';
+    if (dialog.open) dialog.close();
+  }
+
   function discard() {
     profile.hidden = true;
     profile.replaceChildren();
@@ -30,12 +39,8 @@
     add.hidden = true;
     head.replaceChildren();
     body.replaceChildren();
-    form.reset();
-    form.elements.jobCode.replaceChildren();
-    form.elements.deptCode.replaceChildren();
-    editing = undefined;
     options = undefined;
-    if (dialog.open) dialog.close();
+    clearEditor();
   }
 
   function editor(entry) {
@@ -188,8 +193,11 @@
   }
 
   add.addEventListener('click', () => editor());
-  document.getElementById('historyCancel').addEventListener('click', () => { if (!saving) dialog.close(); });
-  dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+  document.getElementById('historyCancel').addEventListener('click', () => { if (!saving) clearEditor(); });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    if (!saving) clearEditor();
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void mutate(editing ? 'PUT' : 'POST', editing ? rowPath(editing) : endpoint, Object.fromEntries(new FormData(form)));

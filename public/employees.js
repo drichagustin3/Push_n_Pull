@@ -29,7 +29,7 @@
     const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore } = data.capabilities;
     statusFilter.hidden = !metadata;
     add.hidden = !canAdd;
-    if (dialog.open && !saving && !(editing ? canEdit : canAdd)) dialog.close();
+    if (dialog.open && !saving && !(editing ? canEdit : canAdd)) clearEditor();
     status.value = data.filter.status;
     if (metadata) {
       for (const option of status.options) {
@@ -101,14 +101,33 @@
     }
   }
 
-  async function load() {
-    const version = ++generation;
-    clearTimeout(timer);
+  function clearRows() {
     head.replaceChildren();
     body.replaceChildren();
     table.hidden = true;
     statusFilter.hidden = true;
     add.hidden = true;
+  }
+
+  function clearEditor() {
+    editing = null;
+    form.reset();
+    error.textContent = '';
+    if (dialog.open) dialog.close();
+  }
+
+  function discard() {
+    ++generation;
+    clearTimeout(timer);
+    clearRows();
+    clearEditor();
+  }
+
+  async function load() {
+    if (document.hidden) return;
+    const version = ++generation;
+    clearTimeout(timer);
+    clearRows();
     feedback.textContent = 'Loading employees…';
     try {
       const query = new URLSearchParams({ search: search.value.trim(), status: status.value });
@@ -117,7 +136,7 @@
       if (version !== generation) return;
       if (response.status === 401) return window.location.assign('/login?terminated=1');
       if (!response.ok) {
-        if (dialog.open && !saving && response.status === 403) dialog.close();
+        if (response.status === 403) clearEditor();
         feedback.textContent = response.status === 403 ? 'Employee access is unavailable.' : 'Employees could not be loaded.';
         return;
       }
@@ -168,7 +187,7 @@
       const result = await response.json();
       if (response.status === 401) return window.location.assign('/login?terminated=1');
       if (response.status === 403) {
-        dialog.close();
+        clearEditor();
         notice.textContent = 'Employee access has changed.';
         void load();
         return;
@@ -177,7 +196,7 @@
         error.textContent = result.message || 'Employee could not be saved.';
         return;
       }
-      dialog.close();
+      clearEditor();
       notice.textContent = 'Employee saved.';
       void load();
     } catch {
@@ -188,8 +207,11 @@
     }
   });
   add.addEventListener('click', () => openEditor());
-  document.getElementById('employeeCancel').addEventListener('click', () => { if (!saving) dialog.close(); });
-  dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+  document.getElementById('employeeCancel').addEventListener('click', () => { if (!saving) clearEditor(); });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    if (!saving) clearEditor();
+  });
 
   filters.addEventListener('submit', (event) => { event.preventDefault(); void load(); });
   status.addEventListener('change', () => { void load(); });
@@ -199,5 +221,11 @@
     timer = setTimeout(() => { void load(); }, 250);
   });
   window.addEventListener('focus', () => { void load(); });
+  window.addEventListener('pagehide', discard);
+  window.addEventListener('pageshow', (event) => { if (event.persisted) void load(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) discard();
+    else void load();
+  });
   void load();
 })();
