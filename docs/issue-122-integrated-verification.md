@@ -127,6 +127,25 @@ The final detached integration checkout is `3e1cdf48ad0ecb12b9315bdb267d06080063
 - Default regression was 149 passed, 0 failed, 15 skipped on the feature branch and 178 passed, 0 failed, 21 skipped on the combined checkout. Standalone opt-in Auth/User/Rights passed 20/20, and the original DBA SQL passed 9/9. The Workspace root assertion at line 86 reproduced on both parent and final combined checkouts.
 - The release requires review and integration of the stacked PRs, the separate HR migration, and direct Data API role and grant verification on the approved shared target. The [final HR security evidence](s3-dev-08-hr-security-verification.md) contains the route and role matrices, reproduction commands, skip disposition and rollout prerequisites.
 
+## Final system audit follow-up
+
+The final application and DBA integration checkout is `6630810f477e3230912fb0e827578459088975a2`. The final local count is **22/36**. Customer 3/3, Product 6/6 and HR 13/13 passed granted and revoked API tests. Edge checked the corresponding 22 controls across the final local suites. Sales and Reports remain 0/14 and require application implementations before Issue #122 can close.
+
+- The final combined default run with Git for Windows OpenSSL reported 179 passed, zero failed and 20 skipped. Live Workspace passes after `837256e` updated the stale landing-route assertion. The existing authenticated `/account` and permission checks still run. The main Product form baseline failed its prior assertion and passes with reviewed recovery branch `9c79e81`.
+- The new `-IncludeUpgrade` runner option adds an actual migration upgrade rehearsal with representative accounts, permissions, transactions, historical prices, HR records, audit rows, trusted view grants and foreign keys. It also checks the separate lookup and Customer/Product browser-role grant restrictions. This fixture uses the ordered migrations with pre-contract snapshot prerequisites.
+- The latest verification supersedes the older Workspace blocker on the integration checkout. It remains reproducible on pre-fix branches. The remaining blockers include unmerged app and DBA changes, hosted grant/RLS verification including Sales, release approval, and Sales/Reports application acceptance.
+
+| Issue #122 acceptance | Local evidence | Shared status |
+|---|---|---|
+| Lisa, David, Alex and approved Superadmin seeded or onboarded with bcrypt | PASS. Seed 9/9 and real sign-in via the HR matrix. | Requires target approval and smoke test |
+| Alex Active and Blocked behavior, role hierarchy and peer Admin restrictions | PASS. Auth/User Management and HR privacy suites. | Requires target smoke test |
+| Five-module catalogue and exact action gating | Catalogue PASS 36/36. Application PASS 22/36. | Staged integration and 14 unimplemented rights remain |
+| Admin/Superadmin status and stamp, shaded inactive rows, restore and mutation audit | Verified locally on the available implementations. Employee restore label discrepancy remains documented. | App and DBA integration pending |
+| Standard User active-only views and metadata restrictions | PASS on available HTTP and Edge screens. | App and DBA integration pending |
+| Missing and inactive Sales references, rollback, line/report reconciliation | Missing FK and rollback probes pass at SQL level. Inactive-reference API, Sales workflow and reconciliation remain blocked by missing application routes. | Open |
+
+See the [final findings, reproduction details, and staged rollout plan](final-system-audit.md).
+
 ## Rollout and remaining work
 
 1. Review #154 and apply its migration on the approved target only after approval. Then review/merge #155 and smoke-test Customer in staging.

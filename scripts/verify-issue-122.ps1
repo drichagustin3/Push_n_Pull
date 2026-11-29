@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$PostgresBin,
     [Parameter(Mandatory = $true)][switch]$Disposable,
     [switch]$IncludeHr,
+    [switch]$IncludeUpgrade,
     [ValidatePattern('^hopedb_hr_[a-z0-9]+_test$')][string]$HrDatabase,
     [ValidatePattern('^hopedb_hr_[a-z0-9]+_test$')][string]$HrPrivacyDatabase,
     [string]$EdgePlaywright,
@@ -29,6 +30,10 @@ $migrations = @(
     '20261129120000_customer_state_contract.sql',
     '20261129130000_product_state_price_contract.sql'
 )
+if ($IncludeUpgrade) {
+    $migrations += '20261129170000_customer_product_data_api_grants.sql'
+}
+
 
 function Invoke-Pg([string]$Tool, [string[]]$Arguments) {
     & (Join-Path $PostgresBin "$Tool.exe") @Arguments
@@ -49,6 +54,7 @@ foreach ($key in @('PGDATABASE','PGSSLMODE','NODE_ENV','CUSTOMER_STATES_INTEGRAT
     $originalEnvironment[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')
 }
 
+$upgradeVerification = Join-Path $PSScriptRoot '../database/tests/verify_issue_122_upgrade.sql'
 $schema = [IO.Path]::GetTempFileName()
 Push-Location $IntegrationRoot
 try {
@@ -66,6 +72,13 @@ try {
     Invoke-Pg psql @('-X','-q','-v','ON_ERROR_STOP=1','-d',$source,'-f',
         'supabase/migrations/20261114121000_dba02_base_tables.sql')
     Invoke-Pg pg_dump @('--schema-only','--no-owner','--no-privileges','-d',$source,'-f',$schema)
+
+    if ($IncludeUpgrade) {
+        $upgradeDatabase = 'hopedb_issue122_upgrade_test'
+        Invoke-Pg createdb @($upgradeDatabase)
+        Invoke-Pg psql @('-X','-q','-v','ON_ERROR_STOP=1','-d',$upgradeDatabase,'-f',$schema)
+        Invoke-Pg psql @('-X','-v','ON_ERROR_STOP=1','-d',$upgradeDatabase,'-f',$upgradeVerification)
+    }
 
     foreach ($database in 'hopedb_customer_test','hopedb_product_test','hopedb_issue122_combined_test') {
         Invoke-Pg createdb @($database)
