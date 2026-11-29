@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const { AuthError } = require('../auth/service');
 const { createAuthorization } = require('../rbac/middleware');
-const { listEmployees, moduleCode, adminRoles } = require('./service');
+const { listEmployees, readEmployeeProfile, moduleCode, adminRoles } = require('./service');
 const { employeeNumber, validateEmployee, requireHrWriteRequest, invalid, hasControls } = require('./validation');
 const { writeEmployee, changeEmployeeState } = require('./mutations');
 const { validateHistory, historyKey, writeHistory } = require('./history-mutations');
@@ -32,6 +32,9 @@ function employeesRouter(pool, config, sessions) {
   }, sessions);
   router.get(endpoint, authorization.requireModuleAccess(moduleCode), async (req, res) => {
     res.json(await listEmployees(pool, req.access, employeeFilter(req.query)));
+  });
+  router.get(endpoint + '/:empNo', authorization.requireModuleAccess(moduleCode), async (req, res) => {
+    res.json(await readEmployeeProfile(pool, req.access, employeeNumber(req.params.empNo)));
   });
   router.post(endpoint, authorization.requireRight('emp.add'), async (req, res) => {
     requireHrWriteRequest(req, config);
