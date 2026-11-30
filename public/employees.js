@@ -26,8 +26,8 @@
   }
 
   function render(data) {
-    const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore } = data.capabilities;
-    const showActions = canEdit || canDelete || canRestore;
+    const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore, history: canViewHistory } = data.capabilities;
+    const showActions = canEdit || canDelete || canRestore || canViewHistory;
     statusFilter.hidden = !metadata;
     add.hidden = !canAdd;
     if (dialog.open && !saving && !(editing ? canEdit : canAdd)) dialog.close();
@@ -55,6 +55,11 @@
       for (const [key] of columns) row.append(cell('td', employee[key]));
       if (showActions) {
         const actions = document.createElement('td');
+        if (canViewHistory) {
+          const history = cell('a', 'Job History');
+          history.href = '/workspace/human_resources/employees/' + encodeURIComponent(employee.empNo) + '/history';
+          actions.append(history);
+        }
         if (canEdit && employee.status !== 'inactive') {
           const edit = cell('button', 'Edit');
           edit.type = 'button';
