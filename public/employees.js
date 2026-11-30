@@ -15,6 +15,7 @@
   const save = document.getElementById('employeeSave');
   let editing = null;
   let saving = false;
+  const pendingState = new Set();
   let generation = 0;
   let timer;
 
@@ -25,7 +26,8 @@
   }
 
   function render(data) {
-    const { metadata, add: canAdd, edit: canEdit } = data.capabilities;
+    const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore } = data.capabilities;
+    const showActions = canEdit || canDelete || canRestore;
     statusFilter.hidden = !metadata;
     add.hidden = !canAdd;
     if (dialog.open && !saving && !(editing ? canEdit : canAdd)) dialog.close();
@@ -45,19 +47,27 @@
       heading.scope = 'col';
       headings.append(heading);
     }
-    if (canEdit) headings.append(cell('th', 'Actions'));
+    if (showActions) headings.append(cell('th', 'Actions'));
     head.replaceChildren(headings);
     for (const employee of data.employees) {
       const row = document.createElement('tr');
       if (employee.status === 'inactive') row.className = 'employee-inactive';
       for (const [key] of columns) row.append(cell('td', employee[key]));
-      if (canEdit) {
+      if (showActions) {
         const actions = document.createElement('td');
-        if (employee.status !== 'inactive') {
+        if (canEdit && employee.status !== 'inactive') {
           const edit = cell('button', 'Edit');
           edit.type = 'button';
           edit.addEventListener('click', () => openEditor(employee));
           actions.append(edit);
+        }
+        const restore = employee.status === 'inactive';
+        if (restore ? canRestore : canDelete) {
+          const toggle = cell('button', restore ? 'Restore' : 'Delete');
+          toggle.type = 'button';
+          toggle.disabled = pendingState.has(employee.empNo);
+          toggle.addEventListener('click', () => { void changeState(employee.empNo, restore, toggle); });
+          actions.append(toggle);
         }
         row.append(actions);
       }
@@ -65,6 +75,27 @@
     }
     table.hidden = data.employees.length === 0;
     feedback.textContent = data.employees.length ? data.employees.length + ' employee records.' : 'No employees match these filters.';
+  }
+
+  async function changeState(empNo, restore, button) {
+    if (pendingState.has(empNo) || !window.confirm(restore ? 'Restore employee ' + empNo + '?' : 'Make employee ' + empNo + ' inactive? Existing history is retained.')) return;
+    pendingState.add(empNo);
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/hr/employees/' + encodeURIComponent(empNo) + (restore ? '/restore' : ''), {
+        method: restore ? 'POST' : 'DELETE', headers: { Accept: 'application/json' },
+      });
+      const result = await response.json();
+      if (response.status === 401) return window.location.assign('/login?terminated=1');
+      if (response.ok) notice.textContent = restore ? 'Employee restored.' : 'Employee made inactive.';
+      else notice.textContent = response.status === 403 ? 'Employee access has changed.' : result.message || 'Employee state could not be changed.';
+      if (response.ok || [403,404,409].includes(response.status)) void load();
+    } catch {
+      notice.textContent = 'The change could not be confirmed. Refresh before retrying.';
+    } finally {
+      pendingState.delete(empNo);
+      button.disabled = false;
+    }
   }
 
   async function load() {

@@ -2,7 +2,7 @@ const { AuthError } = require('../auth/service');
 const { forbidden } = require('../rbac/service');
 const { employeeColumns, employeeMetadata, canSeeMetadata, serializeEmployee } = require('./service');
 const { invalid, validateEmployeeDates } = require('./validation');
-const { withHrWrite, checkStamp } = require('./transactions');
+const { withHrWrite, checkStamp, schemaUnavailable } = require('./transactions');
 
 const employeeNotFound = () => new AuthError(404, 'employee_not_found', 'Employee not found.');
 
@@ -43,4 +43,36 @@ async function writeEmployee(pool, auth, data, number) {
   }
 }
 
-module.exports = { writeEmployee, employeeNotFound };
+async function changeEmployeeState(pool, auth, number, restore) {
+  try {
+    return await withHrWrite(pool, auth, { relation: 'employee', right: 'emp.delete', privileged: restore }, async (client, access) => {
+      const guard = await client.query(`SELECT 1 FROM pg_trigger
+        WHERE tgrelid='public.employee'::regclass AND tgname='employee_bu_check'
+        AND tgfoid=to_regprocedure('public.trg_check_children()') AND tgtype=19
+        AND tgenabled='O' AND tgqual IS NULL AND tgnargs=0`);
+      if (!guard.rowCount) throw schemaUnavailable();
+      // History writes lock this table before the Employee row. Keep the same
+      // order so restore sees a stable assignment and cannot race a new entry.
+      await client.query('LOCK TABLE public.jobhistory IN SHARE MODE');
+      const { rows: [current] } = await client.query('SELECT is_deleted FROM public.employee WHERE empno=$1 FOR UPDATE', [number]);
+      const metadata = canSeeMetadata(access);
+      if (!current || (current.is_deleted && !metadata)) throw employeeNotFound();
+      if (current.is_deleted !== restore) {
+        throw new AuthError(409, 'employee_state_conflict', restore ? 'Employee is already active.' : 'Employee is already inactive.');
+      }
+      // S3-DBA-04 deliberately retains all Job History and Sales references
+      // on Employee soft delete. The DB guard checks current refs on restore.
+      const { rows: [saved] } = await client.query(`UPDATE public.employee SET is_deleted=$2 WHERE empno=$1
+        RETURNING ${employeeColumns}${employeeMetadata}`, [number, !restore]);
+      checkStamp(saved.stamp, restore ? 'RESTORED' : 'DELETED', access.user.email);
+      return { employee: metadata ? serializeEmployee(saved, true) : { empNo: saved.empno } };
+    });
+  } catch (error) {
+    if (restore && error.code === 'P0001' && /^Cannot restore employee /.test(error.message)) {
+      throw new AuthError(409, 'employee_assignment_inactive', 'Restore requires the referenced job and department to be active.');
+    }
+    throw error;
+  }
+}
+
+module.exports = { writeEmployee, changeEmployeeState, employeeNotFound };

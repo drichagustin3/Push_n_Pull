@@ -1,9 +1,9 @@
 const { Router } = require('express');
 const { AuthError } = require('../auth/service');
 const { createAuthorization } = require('../rbac/middleware');
-const { listEmployees, moduleCode } = require('./service');
+const { listEmployees, moduleCode, adminRoles } = require('./service');
 const { employeeNumber, validateEmployee, requireHrWriteRequest, invalid, hasControls } = require('./validation');
-const { writeEmployee } = require('./mutations');
+const { writeEmployee, changeEmployeeState } = require('./mutations');
 
 const endpoint = '/api/hr/employees';
 
@@ -39,6 +39,17 @@ function employeesRouter(pool, config, sessions) {
     requireHrWriteRequest(req, config);
     res.json(await writeEmployee(pool, req.auth, validateEmployee(req.body, false), employeeNumber(req.params.empNo)));
   });
+  for (const [method, suffix, restore] of [['delete', '', false], ['post', '/restore', true]]) {
+    const guard = restore ? authorization.requireRole(...adminRoles) : authorization.requireRight('emp.delete');
+    router[method](endpoint + '/:empNo' + suffix, guard, async (req, res) => {
+      requireHrWriteRequest(req, config, false);
+      if (req.body !== undefined && (!req.body || typeof req.body !== 'object'
+          || Array.isArray(req.body) || Object.keys(req.body).length)) {
+        throw invalid('Employee state changes do not accept profile fields.');
+      }
+      res.json(await changeEmployeeState(pool, req.auth, employeeNumber(req.params.empNo), restore));
+    });
+  }
   router.use(endpoint, (error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error instanceof AuthError) return res.status(error.status).json({ error: error.code, message: error.message });
