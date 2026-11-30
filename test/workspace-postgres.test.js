@@ -138,7 +138,7 @@ test('Workspace navigation, exact-action RBAC and live metrics', {
       const product = 'W' + randomBytes(2).toString('hex') + 'A', deletedProduct = 'W' + randomBytes(2).toString('hex') + 'D';
       const sale = 'W' + randomBytes(3).toString('hex'), deletedSale = 'W' + randomBytes(3).toString('hex');
       await client.query("INSERT INTO customer(custno,custname,payterm,is_deleted) VALUES($1,'Workspace Test','COD',FALSE),($2,'Deleted Test','COD',TRUE)", [customer, deletedCustomer]);
-      await client.query("INSERT INTO product(prodcode,description,unit,is_deleted) VALUES($1,'Workspace Test','pc',FALSE),($2,'Deleted Test','pc',TRUE)", [product, deletedProduct]);
+      await client.query("INSERT INTO product(prodcode,description,unit,is_deleted) VALUES($1,'Workspace Test','pcs',FALSE),($2,'Deleted Test','pcs',TRUE)", [product, deletedProduct]);
       await client.query("INSERT INTO pricehist(effdate,prodcode,unitprice,is_deleted) VALUES('2024-01-01',$1,10,FALSE),('2025-01-01',$1,20,FALSE),('2025-05-01',$1,900,TRUE),('2026-01-01',$1,999,FALSE)", [product]);
       await client.query("INSERT INTO sales(transno,salesdate,custno,empno,is_deleted) VALUES($1,'2025-06-01',$3,'00001',FALSE),($2,'2025-06-02',$3,'00001',TRUE)", [sale, deletedSale, customer]);
       await client.query('INSERT INTO salesdetail(transno,prodcode,quantity,is_deleted) VALUES($1,$3,3,FALSE),($2,$3,9,FALSE),($1,$4,100,TRUE)', [sale, deletedSale, product, deletedProduct]);
