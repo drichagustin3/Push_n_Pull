@@ -94,4 +94,100 @@ test('Employee Management over live HTTP and PostgreSQL', {
     assert.equal((await request(endpoint, 'user')).status, 403);
     await setRight('user', 'job.add', true);
   });
+
+  const profile = { empNo: 'E-010', firstName: 'Test', lastName: 'Employee', gender: 'F',
+    birthDate: '1990-02-03', hireDate: '2020-02-03', sepDate: null };
+  const employeeAudit = async (empNo) => (await pool.query(`SELECT action,action_by,new_values->>'stamp' AS stamp
+    FROM audit_log WHERE table_name='employee' AND record_key=$1 ORDER BY audit_id`, [empNo])).rows;
+
+  await t.test('Employee Add/Edit rights, invalid dates, exact stamps, no-op and redacted writes', async () => {
+    assert.equal((await request(endpoint, undefined, 'POST', profile)).status, 401);
+    assert.equal((await request(endpoint, 'none', 'POST', profile)).status, 403);
+    assert.equal((await request(endpoint, 'user', 'POST', profile)).status, 403);
+    await setRight('user', 'emp.add', true);
+    for (const bad of [{ birthDate:'1990-02-30' }, { hireDate: '1980-01-01' }, { sepDate:'2019-12-31' },
+      { hireDate: profile.birthDate }, { gender:'X' }, { empNo:'E/010' }, { lastName:' ' },
+      { firstName: 'X'.repeat(16) }, { stamp:'forged' }, { actor:'forged' }, { role:'admin' },
+      { is_deleted:true }, { status:'inactive' }, { salary:100 }]) {
+      assert.equal((await request(endpoint, 'user', 'POST', { ...profile, ...bad })).status, 400);
+    }
+    const create = await request(endpoint, 'user', 'POST', profile);
+    assert.equal(create.status, 201);
+    const added = (await create.json()).employee;
+    assert.equal(added.empNo, profile.empNo);
+    for (const field of ['birthDate','status','stamp','salary']) assert.equal(Object.hasOwn(added, field), false);
+    assert.equal((await request(endpoint, 'user', 'POST', profile)).status, 400);
+    await setRight('user', 'emp.add', false);
+    assert.equal((await request(endpoint, 'user', 'POST', { ...profile, empNo: 'E-011' })).status, 403);
+    const { empNo, birthDate, ...edit } = profile;
+    edit.lastName = 'Changed';
+    edit.sepDate = '2025-01-01';
+    const detail = endpoint + '/' + empNo;
+    assert.equal((await request(detail, 'user', 'PUT', edit)).status, 403);
+    await setRight('user', 'emp.edit', true);
+    assert.equal((await request(detail, 'user', 'PUT', { ...edit, empNo: 'E-999' })).status, 400);
+    assert.equal((await request(detail, 'user', 'PUT', { ...edit, birthDate: '1980-01-01' })).status, 403);
+    assert.equal((await request(endpoint + '/%FF', 'user', 'PUT', edit)).status, 400);
+    assert.equal((await request(endpoint + '/E-999', 'admin', 'PUT', edit)).status, 404);
+    await pool.query("INSERT INTO public.employee(empno,firstname,lastname,gender,hiredate) VALUES ('E-015','Legacy','Fixture','F','2020-01-01')");
+    assert.equal((await request(endpoint + '/E-015', 'admin', 'PUT', edit)).status, 400);
+    const edited = await request(detail, 'user', 'PUT', edit);
+    assert.equal(edited.status, 200);
+    assert.equal(Object.hasOwn((await edited.json()).employee, 'birthDate'), false);
+    assert.equal((await request(detail, 'user', 'PUT', edit)).status, 200);
+    assert.equal((await request(endpoint + '/E-002', 'user', 'PUT', edit)).status, 404);
+    assert.equal((await request(endpoint + '/E-002', 'admin', 'PUT', edit)).status, 404);
+    const { sepDate, ...withoutSeparation } = edit;
+    assert.equal((await request(detail, 'user', 'PUT', withoutSeparation)).status, 200);
+    const saved = (await pool.query(`SELECT birthdate::text,sepdate::text,is_deleted
+      FROM employee WHERE empno=$1`, [empNo])).rows[0];
+    assert.deepEqual(saved, { birthdate: birthDate, sepdate: sepDate, is_deleted: false });
+    const audits = await employeeAudit(empNo);
+    assert.deepEqual(audits.map((row) => row.action), ['ADD','EDIT']);
+    assert.match(audits[0].stamp, /^CREATED user@employee-test\.example\.test /);
+    assert.match(audits[1].stamp, /^EDITED user@employee-test\.example\.test /);
+    await setRight('user', 'emp.edit', false);
+    assert.equal((await request(detail, 'user', 'PUT', { ...edit, lastName: 'Denied' })).status, 403);
+    assert.deepEqual(await employeeAudit(empNo), audits);
+  });
+
+  await t.test('Concurrent creates, blocked sessions and late audit failures preserve employee integrity', async () => {
+    await setRight('user', 'emp.add', true);
+    await setRight('user', 'emp.edit', true);
+    const target = { ...profile, empNo: 'E-012' };
+    const results = await Promise.all([
+      request(endpoint, 'user', 'POST', target),
+      request(endpoint, 'user', 'POST', target),
+    ]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [201, 400]);
+    assert.deepEqual((await employeeAudit(target.empNo)).map(({ action }) => action), ['ADD']);
+    const { empNo, birthDate, ...edit } = target;
+    const path = endpoint + '/' + empNo;
+    await pool.query('UPDATE public.app_user SET blocked=true WHERE user_id=$1', [ids.user]);
+    try {
+      assert.ok([401,403].includes((await request(endpoint, 'user', 'POST', { ...target, empNo: 'E-014' })).status));
+      assert.ok([401,403].includes((await request(path, 'user', 'PUT', edit)).status));
+    } finally {
+      await pool.query('UPDATE public.app_user SET blocked=false WHERE user_id=$1', [ids.user]);
+    }
+
+    // PostgreSQL runs triggers of the same kind in name order. Abort after the audit writer.
+    await pool.query(`CREATE FUNCTION public.employee_test_after_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$;
+      CREATE TRIGGER zz_employee_test_after_audit AFTER INSERT OR UPDATE ON public.employee
+        FOR EACH ROW EXECUTE FUNCTION public.employee_test_after_audit()`);
+    try {
+      const failed = await request(path, 'admin', 'PUT', { ...edit, lastName: 'Rollback' });
+      assert.equal(failed.status, 503);
+      assert.doesNotMatch(await failed.text(), /synthetic|trigger|postgres/i);
+      assert.equal((await request(endpoint, 'admin', 'POST', { ...target, empNo: 'E-013' })).status, 503);
+    } finally {
+      await pool.query(`DROP TRIGGER zz_employee_test_after_audit ON public.employee;
+        DROP FUNCTION public.employee_test_after_audit()`);
+    }
+    const rows = (await pool.query("SELECT empno,lastname FROM public.employee WHERE empno IN ('E-012','E-013','E-014')")).rows;
+    assert.deepEqual(rows, [{ empno: empNo, lastname: target.lastName }]);
+    assert.deepEqual((await employeeAudit(empNo)).map(({ action }) => action), ['ADD']);
+    assert.deepEqual(await employeeAudit('E-013'), []);
+  });
 });
