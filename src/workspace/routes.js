@@ -8,6 +8,7 @@ const { customerPage } = require('../customers/view');
 const { productPage } = require('../products/view');
 const { departmentPage } = require('../departments/view');
 const { jobPage } = require('../jobs/view');
+const { employeePage } = require('../employees/view');
 
 function workspaceRouter(pool, config, sessions) {
   const router = Router();
@@ -25,6 +26,7 @@ function workspaceRouter(pool, config, sessions) {
       (req, res) => res.send(modulePages[code]?.() ?? page(label)));
   }
   router.get('/workspace/human_resources/jobs', access.requireModuleAccess('human_resources'), (req, res) => res.send(jobPage()));
+  router.get('/workspace/human_resources/employees', access.requireModuleAccess('human_resources'), (req, res) => res.send(employeePage()));
   router.get('/workspace/settings', access.requireRole('superadmin'), (req, res) => res.send(page('System Settings')));
   router.get('/workspace/audit', access.requireRole('superadmin'), (req, res) => res.send(page('Audit Log')));
   router.use((error, req, res, next) => {
