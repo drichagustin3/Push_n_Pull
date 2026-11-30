@@ -146,6 +146,10 @@
   white-space: nowrap;
 }
 
+#customerTable td button {
+  white-space: nowrap;
+}
+
 .customer-inactive,
 .row-inactive {
   background: linear-gradient(90deg, var(--row-inactive-tint) 0%, var(--row-inactive-bg) 100%);
