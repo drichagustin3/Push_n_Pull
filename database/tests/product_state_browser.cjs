@@ -33,18 +33,44 @@ const { readAuthConfig } = require('../../src/auth/config');
     await pool.query("INSERT INTO product(prodcode,description,unit) VALUES('B-S001','Browser state','pc'); INSERT INTO pricehist(prodcode,effdate,unitprice) VALUES('B-S001',CURRENT_DATE,8.90)");
     await login('admin');await page.locator('#productSearch').fill('B-S001');await expect(page.locator('#productRows')).toContainText('Browser state');
     page.once('dialog',dialog=>dialog.dismiss());await page.locator('#productRows').getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('#productRows')).toContainText('Browser state');console.log('PASS browser delete confirmation cancellation');
+    // Provisional rehearsal policy: exercise migration 013 as installed.
+    const productSnapshot = async () => (await pool.query(
+      "SELECT p.*, (SELECT count(*) FROM audit_log WHERE table_name='product' AND record_key=p.prodcode) AS audit_count FROM product p WHERE p.prodcode='B-S001'"
+    )).rows[0];
+    const expectGuardRejection = async (child) => {
+      const before = await productSnapshot();
+      const response = page.waitForResponse(res => new URL(res.url()).pathname === '/api/products/B-S001' && res.request().method() === 'DELETE');
+      page.once('dialog', dialog => dialog.accept());
+      await page.locator('#productRows').getByRole('button', { name: 'Delete', exact: true }).click();
+      assert.equal((await response).status(), 409);
+      await expect(page.locator('#productNotice')).toHaveText('Product cannot be deactivated while active related records exist. Contact the administrator.');
+      assert.deepEqual(await productSnapshot(), before);
+      console.log('PASS browser deactivation blocked by active ' + child + ', Product and audit unchanged');
+    };
+
+    await expectGuardRejection('Price History');
+    await pool.query("UPDATE pricehist SET is_deleted=true WHERE prodcode='B-S001'");
+    await pool.query("INSERT INTO sales(transno,salesdate) VALUES('B-SALE01',CURRENT_DATE); INSERT INTO salesdetail(transno,prodcode,quantity) VALUES('B-SALE01','B-S001',1)");
+    await expectGuardRejection('Sales Detail');
+    await pool.query("UPDATE salesdetail SET is_deleted=true WHERE transno='B-SALE01' AND prodcode='B-S001'");
+    const history = async () => (await pool.query(
+      "SELECT (SELECT jsonb_agg(to_jsonb(ph)) FROM pricehist ph WHERE ph.prodcode='B-S001') AS prices, (SELECT jsonb_agg(to_jsonb(sd)) FROM salesdetail sd WHERE sd.prodcode='B-S001') AS sales"
+    )).rows[0];
+    const historyBefore = await history();
+    assert.equal(historyBefore.prices.length, 1);
+    assert.equal(historyBefore.sales.length, 1);
+
     page.once('dialog',dialog=>dialog.accept());await page.locator('#productRows').getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('#productNotice')).toHaveText('Product deactivated.');await expect(page.locator('#productStatus')).toHaveText('No products match your search and filter.');
     await expect(page.locator('#productSearch')).toHaveValue('B-S001');await expect(page.getByRole('button',{name:'Inactive (1)',exact:true})).toBeVisible();console.log('PASS browser delete, active exclusion, counts and retained search');
-    await page.getByRole('button',{name:'Inactive (1)',exact:true}).click();await expect(page.locator('#productRows .product-price')).toHaveText('₱8.90');await page.screenshot({path:path.join(evidence,'inactive-restore.png'),fullPage:true});
+    await page.getByRole('button',{name:'Inactive (1)',exact:true}).click();await expect(page.locator('#productRows .product-price')).toHaveText('\u2014');await page.screenshot({path:path.join(evidence,'inactive-restore.png'),fullPage:true});
     page.once('dialog',dialog=>dialog.accept());await page.locator('#productRows').getByRole('button',{name:'Restore',exact:true}).click();await expect(page.locator('#productNotice')).toHaveText('Product restored.');await expect(page.locator('#productStatus')).toHaveText('No products match your search and filter.');
-    await page.getByRole('button',{name:'Active (1)',exact:true}).click();await expect(page.locator('#productRows .product-price')).toHaveText('₱8.90');console.log('PASS browser restore, status tabs, counts and retained price');
-    await page.route('**/api/products/B-S001',route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({message:'Active related records prevent this operation.'})}));
-    page.once('dialog',dialog=>dialog.accept());await page.locator('#productRows').getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('#productNotice')).toContainText('Active related records');await page.unroute('**/api/products/B-S001');console.log('PASS browser delete failure feedback');
+    await page.getByRole('button',{name:'Active (1)',exact:true}).click();await expect(page.locator('#productRows .product-price')).toHaveText('\u2014');console.log('PASS browser restore, status tabs, counts and no active price');
     page.once('dialog',dialog=>dialog.accept());await page.locator('#productRows').getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('#productNotice')).toHaveText('Product deactivated.');await page.getByRole('button',{name:'Inactive (1)',exact:true}).click();await expect(page.locator('#productRows')).toContainText('B-S001');
     await page.route('**/api/products/B-S001/restore',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'private SQL diagnostic'})}));page.once('dialog',dialog=>dialog.accept());await page.locator('#productRows').getByRole('button',{name:'Restore',exact:true}).click();await expect(page.locator('#productNotice')).toHaveText('Product status could not be saved. Try again later.');await page.unroute('**/api/products/B-S001/restore');console.log('PASS browser sanitized restore failure');
     await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(evidence,'mobile-state.png'),fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     page.once('dialog',dialog=>dialog.accept());await page.locator('#productRows').getByRole('button',{name:'Restore',exact:true}).click();await expect(page.locator('#productNotice')).toHaveText('Product restored.');
     await page.goto(origin+'/account');await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(url=>url.pathname==='/');await login('user');await page.locator('#productSearch').fill('B-S001');await expect(page.locator('#productRows')).toContainText('B-S001');await expect(page.locator('#productRows').getByRole('button',{name:'Delete',exact:true})).toBeEnabled();await expect(page.getByRole('button',{name:'Restore',exact:true})).toHaveCount(0);await expect(page.locator('#productTabs')).toBeHidden();await page.screenshot({path:path.join(evidence,'user-delete-only.png'),fullPage:true});
+    assert.deepEqual(await history(), historyBefore);
     assert.deepEqual(errors,[]);console.log('PASS browser mobile and User delete-only visibility, no script errors');console.log('Screenshots: '+evidence);
   } finally { await browser?.close(); if(server) await new Promise(r=>{server.close(r);server.closeAllConnections();});await app?.locals.closeAuthStore();await pool.end(); }
 })().catch(error=>{ console.error('Browser verification failed: '+error.name+' '+error.message.replace(/password|token/gi,'credential')); process.exitCode=1; });
