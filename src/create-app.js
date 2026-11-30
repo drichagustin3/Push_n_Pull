@@ -46,6 +46,7 @@ function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, 
     app.use(jobsRouter(pool, authConfig, sessions.middleware));
     app.use(employeesRouter(pool, authConfig, sessions.middleware));
     app.use(workspaceRouter(pool, authConfig, sessions.middleware));
+    app.get('/products.html', (req, res) => res.redirect('/workspace/product'));
   }
 
   if (resetConfig && authConfig) {
