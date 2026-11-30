@@ -33,6 +33,7 @@ async function serve(t, initial = {}, options = {}) {
     async query(sql, args = []) {
       queries.push({ sql, args });
       if (fail) throw new Error('private database details');
+      if (sql.includes('FROM module m JOIN rights_catalogue')) return { rows: [] };
       if (sql.startsWith('SELECT')) {
         const match = sql.includes('email =') ? args[0] === user?.email : String(args[0]) === String(user?.user_id);
         return { rows: user && match ? [{ ...user }] : [] };
@@ -362,4 +363,15 @@ test('private auth HTML is not exposed by public static middleware', async (t) =
   const restrictedCookie = cookieOf(await restricted.login());
   assert.equal((await restricted.request('/account', { cookie: restrictedCookie })).status, 302);
   assert.equal((await restricted.request('/set-password', { cookie: restrictedCookie })).status, 200);
+});
+
+test('legacy Product URL redirects to the protected Product workspace', async (t) => {
+  const { request } = await serve(t);
+  const legacy = await request('/products.html');
+  assert.equal(legacy.status, 302);
+  assert.equal(legacy.headers.get('location'), '/workspace/product');
+
+  const unauthenticated = await request(legacy.headers.get('location'), { headers: { Accept: 'text/html' } });
+  assert.equal(unauthenticated.status, 302);
+  assert.equal(unauthenticated.headers.get('location'), '/login?terminated=1');
 });
