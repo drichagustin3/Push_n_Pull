@@ -55,7 +55,7 @@ const { readAuthConfig } = require('../../src/auth/config');
     console.log('PASS browser sanitized failure');
     await page.setViewportSize({width:390,height:844});await page.locator('#productAdd').click();await expect(page.locator('#productSave')).toBeVisible();await page.screenshot({path:path.join(evidence,'mobile.png'),fullPage:true});await page.locator('#productCancel').click();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));console.log('PASS browser mobile form');
-    await page.goto(origin+'/account');await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(url => url.pathname === '/login');await login('user');
+    await page.goto(origin+'/account');await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL(url => url.pathname === '/');await login('user');
     await expect(page.locator('#productAdd')).toBeHidden();await page.locator('#productSearch').fill('B-001');await expect(page.locator('#productRows')).toContainText('B-001');await expect(page.locator('#productRows').getByRole('button',{name:'Edit',exact:true})).toBeEnabled();
     await expect(page.locator('#productHead')).not.toContainText('Stamp');await page.screenshot({path:path.join(evidence,'user-edit-only.png'),fullPage:true});
     assert.deepEqual(errors,[]);console.log('PASS browser exact action visibility, metadata privacy and no script errors');console.log('Screenshots: '+evidence);
