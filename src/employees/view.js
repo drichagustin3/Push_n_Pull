@@ -33,4 +33,34 @@ function employeePage() {
     </main></body></html>`);
 }
 
-module.exports = { employeePage };
+function employeeProfilePage(empNo) {
+  return decorate(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>Employee Profile | HOPE ERP</title>
+    <link rel="stylesheet" href="/employees.css"><script src="/employee-history.js" defer></script></head>
+    <body><main id="employees" data-employee="${empNo}">
+      <nav><a href="/workspace/human_resources/employees">Employees</a></nav>
+      <h1>Employee Profile</h1>
+      <p id="profileFeedback" role="status" aria-live="polite">Loading employee profile…</p>
+      <dl id="employeeProfile" hidden></dl>
+      <section id="jobTimeline" aria-labelledby="jobTimelineTitle" hidden>
+      <h2 id="jobTimelineTitle">Job Timeline</h2>
+      <p>Job History and compensation are private. Access requires the View Job History permission under the ERP data privacy policy.</p>
+      <button id="historyAdd" type="button" hidden>Add history entry</button>
+      <p id="historyFeedback" role="status" aria-live="polite">Loading Job History…</p>
+      <p id="historyNotice" role="status" aria-live="polite"></p>
+      <div class="employee-table"><table id="employeeTable" hidden aria-label="Job History"><thead></thead><tbody></tbody></table></div>
+      </section>
+      <dialog id="employeeEditor" aria-labelledby="historyFormTitle"><form id="historyForm">
+        <h2 id="historyFormTitle">Add history entry</h2>
+        <label>Job <select name="jobCode" required></select></label>
+        <label>Department <select name="deptCode" required></select></label>
+        <label>Effective date <input name="effDate" type="date" required></label>
+        <label>Salary <input name="salary" inputmode="decimal" required maxlength="11"
+          pattern="(?:0|[1-9][0-9]{0,7})(?:\\.[0-9]{1,2})?" title="Enter a non-negative amount with up to two decimal places"></label>
+        <p id="employeeError" role="alert"></p>
+        <button id="historySave" type="submit">Save</button><button id="historyCancel" type="button">Cancel</button>
+      </form></dialog>
+    </main></body></html>`);
+}
+
+module.exports = { employeePage, employeeProfilePage };

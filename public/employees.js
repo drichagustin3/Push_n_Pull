@@ -27,10 +27,9 @@
 
   function render(data) {
     const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore } = data.capabilities;
-    const showActions = canEdit || canDelete || canRestore;
     statusFilter.hidden = !metadata;
     add.hidden = !canAdd;
-    if (dialog.open && !saving && !(editing ? canEdit : canAdd)) dialog.close();
+    if (dialog.open && !saving && !(editing ? canEdit : canAdd)) clearEditor();
     status.value = data.filter.status;
     if (metadata) {
       for (const option of status.options) {
@@ -47,30 +46,34 @@
       heading.scope = 'col';
       headings.append(heading);
     }
-    if (showActions) headings.append(cell('th', 'Actions'));
+    const actionsHeading = cell('th', 'Actions');
+    actionsHeading.scope = 'col';
+    headings.append(actionsHeading);
     head.replaceChildren(headings);
     for (const employee of data.employees) {
       const row = document.createElement('tr');
       if (employee.status === 'inactive') row.className = 'employee-inactive';
       for (const [key] of columns) row.append(cell('td', employee[key]));
-      if (showActions) {
-        const actions = document.createElement('td');
-        if (canEdit && employee.status !== 'inactive') {
-          const edit = cell('button', 'Edit');
-          edit.type = 'button';
-          edit.addEventListener('click', () => openEditor(employee));
-          actions.append(edit);
-        }
-        const restore = employee.status === 'inactive';
-        if (restore ? canRestore : canDelete) {
-          const toggle = cell('button', restore ? 'Restore' : 'Delete');
-          toggle.type = 'button';
-          toggle.disabled = pendingState.has(employee.empNo);
-          toggle.addEventListener('click', () => { void changeState(employee.empNo, restore, toggle); });
-          actions.append(toggle);
-        }
-        row.append(actions);
+      const actions = document.createElement('td');
+      const profile = cell('a', 'Profile');
+      profile.href = '/workspace/human_resources/employees/' + encodeURIComponent(employee.empNo);
+      profile.setAttribute('aria-label', 'View profile for ' + employee.empNo);
+      actions.append(profile);
+      if (canEdit && employee.status !== 'inactive') {
+        const edit = cell('button', 'Edit');
+        edit.type = 'button';
+        edit.addEventListener('click', () => openEditor(employee));
+        actions.append(edit);
       }
+      const restore = employee.status === 'inactive';
+      if (restore ? canRestore : canDelete) {
+        const toggle = cell('button', restore ? 'Restore' : 'Delete');
+        toggle.type = 'button';
+        toggle.disabled = pendingState.has(employee.empNo);
+        toggle.addEventListener('click', () => { void changeState(employee.empNo, restore, toggle); });
+        actions.append(toggle);
+      }
+      row.append(actions);
       body.append(row);
     }
     table.hidden = data.employees.length === 0;
@@ -98,14 +101,33 @@
     }
   }
 
-  async function load() {
-    const version = ++generation;
-    clearTimeout(timer);
+  function clearRows() {
     head.replaceChildren();
     body.replaceChildren();
     table.hidden = true;
     statusFilter.hidden = true;
     add.hidden = true;
+  }
+
+  function clearEditor() {
+    editing = null;
+    form.reset();
+    error.textContent = '';
+    if (dialog.open) dialog.close();
+  }
+
+  function discard() {
+    ++generation;
+    clearTimeout(timer);
+    clearRows();
+    clearEditor();
+  }
+
+  async function load() {
+    if (document.hidden) return;
+    const version = ++generation;
+    clearTimeout(timer);
+    clearRows();
     feedback.textContent = 'Loading employees…';
     try {
       const query = new URLSearchParams({ search: search.value.trim(), status: status.value });
@@ -114,7 +136,7 @@
       if (version !== generation) return;
       if (response.status === 401) return window.location.assign('/login?terminated=1');
       if (!response.ok) {
-        if (dialog.open && !saving && response.status === 403) dialog.close();
+        if (response.status === 403) clearEditor();
         feedback.textContent = response.status === 403 ? 'Employee access is unavailable.' : 'Employees could not be loaded.';
         return;
       }
@@ -165,7 +187,7 @@
       const result = await response.json();
       if (response.status === 401) return window.location.assign('/login?terminated=1');
       if (response.status === 403) {
-        dialog.close();
+        clearEditor();
         notice.textContent = 'Employee access has changed.';
         void load();
         return;
@@ -174,7 +196,7 @@
         error.textContent = result.message || 'Employee could not be saved.';
         return;
       }
-      dialog.close();
+      clearEditor();
       notice.textContent = 'Employee saved.';
       void load();
     } catch {
@@ -185,8 +207,11 @@
     }
   });
   add.addEventListener('click', () => openEditor());
-  document.getElementById('employeeCancel').addEventListener('click', () => { if (!saving) dialog.close(); });
-  dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+  document.getElementById('employeeCancel').addEventListener('click', () => { if (!saving) clearEditor(); });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    if (!saving) clearEditor();
+  });
 
   filters.addEventListener('submit', (event) => { event.preventDefault(); void load(); });
   status.addEventListener('change', () => { void load(); });
@@ -196,5 +221,11 @@
     timer = setTimeout(() => { void load(); }, 250);
   });
   window.addEventListener('focus', () => { void load(); });
+  window.addEventListener('pagehide', discard);
+  window.addEventListener('pageshow', (event) => { if (event.persisted) void load(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) discard();
+    else void load();
+  });
   void load();
 })();
