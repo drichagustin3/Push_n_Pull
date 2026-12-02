@@ -159,7 +159,7 @@
         <!-- Status / Loading / Empty / Error Banner -->
         <div id="hrFeedback" class="hr-feedback" role="status" aria-live="polite" hidden></div>
 
-        <!-- Master-Detail Layout: Directory Table + Employee Profile View -->
+        <!-- Master-Detail Layout: Registry Table + Job Timeline / History Panel -->
         <div class="hr-workspace-split">
           <div class="hr-table-wrap">
             <table class="hr-table" aria-describedby="hrTableCaption">
@@ -169,65 +169,54 @@
             </table>
           </div>
 
-          <!-- Employee Profile View / Drawer -->
-          <aside id="hrProfilePanel" class="hr-profile-panel" aria-label="Employee profile details" hidden>
-            <div class="hr-profile-header">
+          <!-- Job Timeline / Employee History Component -->
+          <aside id="hrHistoryPanel" class="hr-history-panel" aria-label="Employee job timeline and history" hidden>
+            <div class="hr-history-header">
               <div>
-                <p class="hr-profile-eyebrow">Employee Profile</p>
-                <h2 id="hrProfileName">Select an employee</h2>
-                <p id="hrProfileSubtitle" class="hr-profile-sub"></p>
+                <p class="hr-history-eyebrow">Job Timeline &amp; History</p>
+                <h2 id="hrHistoryName">Employee History</h2>
+                <p id="hrHistorySubtitle" class="hr-history-sub"></p>
               </div>
-              <button type="button" id="hrProfileClose" class="hr-icon-btn" aria-label="Close profile">&times;</button>
+              <button type="button" id="hrHistoryClose" class="hr-icon-btn" aria-label="Close job timeline">&times;</button>
             </div>
 
-            <div class="hr-profile-badges">
-              <span id="hrProfileStatusBadge" class="badge badge-active">Active</span>
-              <span id="hrProfileAccountBadge" class="badge badge-role">Linked Account</span>
+            <div class="hr-history-badges">
+              <span id="hrHistoryStatusBadge" class="badge badge-active">Active</span>
+              <span id="hrHistoryTenureBadge" class="badge badge-role">Hired —</span>
             </div>
 
-            <dl class="hr-profile-grid">
+            <dl class="hr-history-summary">
               <div>
-                <dt>Employee No.</dt>
-                <dd id="hrProfEmpNo">—</dd>
+                <dt>EMP NO</dt>
+                <dd id="hrHistEmpNo">—</dd>
               </div>
               <div>
-                <dt>Gender</dt>
-                <dd id="hrProfGender">—</dd>
+                <dt>GENDER</dt>
+                <dd id="hrHistGender">—</dd>
               </div>
               <div>
-                <dt>Birth Date</dt>
-                <dd id="hrProfBirthDate">—</dd>
+                <dt>BIRTH DATE</dt>
+                <dd id="hrHistBirthDate">—</dd>
               </div>
               <div>
-                <dt>Hire Date</dt>
-                <dd id="hrProfHireDate">—</dd>
-              </div>
-              <div>
-                <dt>Separation Date</dt>
-                <dd id="hrProfSepDate">—</dd>
-              </div>
-              <div>
-                <dt>Department</dt>
-                <dd id="hrProfDept">—</dd>
-              </div>
-              <div>
-                <dt>Job Title</dt>
-                <dd id="hrProfJob">—</dd>
-              </div>
-              <div>
-                <dt>User Account & Role</dt>
-                <dd id="hrProfAccount">—</dd>
+                <dt>SEP DATE</dt>
+                <dd id="hrHistSepDate">—</dd>
               </div>
             </dl>
 
-            <div id="hrProfileStampRow" class="hr-profile-stamp">
-              <span>Last Updated:</span>
-              <strong id="hrProfStamp">—</strong>
+            <div class="hr-timeline-section">
+              <h3 class="hr-timeline-heading">Employment &amp; Job Timeline</h3>
+              <ol id="hrTimelineList" class="hr-timeline-list"></ol>
             </div>
 
-            <div id="hrProfileActions" class="hr-profile-actions">
-              <button type="button" id="hrProfileEditBtn" class="hr-btn hr-btn-secondary hr-btn-sm">Edit Profile</button>
-              <button type="button" id="hrProfileToggleBtn" class="hr-btn hr-btn-danger-outline hr-btn-sm">Deactivate</button>
+            <div id="hrHistoryStampRow" class="hr-history-stamp">
+              <span>Audit Stamp:</span>
+              <strong id="hrHistStamp">—</strong>
+            </div>
+
+            <div id="hrHistoryActions" class="hr-history-actions">
+              <button type="button" id="hrHistoryEditBtn" class="hr-btn hr-btn-secondary hr-btn-sm">Edit</button>
+              <button type="button" id="hrHistoryToggleBtn" class="hr-btn hr-btn-danger-outline hr-btn-sm">Delete</button>
             </div>
           </aside>
         </div>
@@ -248,7 +237,7 @@
 
       <form id="hrModalForm" class="hr-form" novalidate>
         <div id="hrFormFields" class="hr-form-grid"></div>
-        <p id="hrFormError" class="hr-form-error" hidden></p>
+        <p id="hrFormError" class="hr-form-error" role="alert" hidden></p>
 
         <div class="hr-modal-actions">
           <button type="button" id="hrModalCancel" class="hr-btn hr-btn-secondary">Cancel</button>
@@ -266,7 +255,7 @@
         <button type="button" id="hrConfirmClose" class="hr-icon-btn" aria-label="Close confirmation">&times;</button>
       </div>
       <p id="hrConfirmMessage" class="hr-confirm-copy"></p>
-      <p id="hrConfirmError" class="hr-form-error" hidden></p>
+      <p id="hrConfirmError" class="hr-form-error" role="alert" hidden></p>
       <div class="hr-modal-actions">
         <button type="button" id="hrConfirmCancel" class="hr-btn hr-btn-secondary">Cancel</button>
         <button type="button" id="hrConfirmProceed" class="hr-btn hr-btn-danger-outline">Confirm</button>
