@@ -1,30 +1,14 @@
 const { AuthError, unauthenticated } = require('../auth/service');
 const { forbidden, loadAccess } = require('../rbac/service');
-const { historicalPrice, activeTotal } = require('../sales/pricing');
+const { privileged, missingSale, singleSaleBalances } = require('../sales/balances');
 
-const privileged = (access) => ['admin', 'superadmin'].includes(access.user.role);
-const missingSale = () => new AuthError(404, 'sale_not_found', 'Sale not found.');
 const auditUnavailable = () => new AuthError(503, 'payment_audit_unavailable', 'Recording payments requires the Payment audit and stamp contract.');
-
-const balances = `
-  WITH balances AS (
-    SELECT s.transno,
-      (SELECT ${activeTotal()}::numeric
-        FROM public.salesdetail d
-        ${historicalPrice('s.salesdate')}
-        WHERE d.transno = s.transno AND NOT d.is_deleted AND NOT s.is_deleted) AS billed,
-      (SELECT CASE WHEN count(*) FILTER (WHERE p.amount IS NULL) > 0 THEN NULL
-              ELSE round(coalesce(sum(p.amount), 0), 2) END
-        FROM public.payment p WHERE p.transno = s.transno AND NOT p.is_deleted) AS paid
-    FROM public.sales s WHERE s.transno = $1 AND ($2 OR NOT s.is_deleted)
-  )
-`;
 
 async function paymentHistory(pool, access, transNo) {
   if (!access.modules.has('sales')) throw forbidden();
   const admin = privileged(access);
   const { rows: [result] } = await pool.query(`
-    ${balances}
+    ${singleSaleBalances}
     SELECT b.transno AS "transNo", b.billed::text AS "transactionTotal", b.paid::text AS "totalPaid",
       (b.billed - b.paid)::text AS "remainingBalance",
       coalesce((
@@ -62,7 +46,7 @@ async function recordPayment(pool, auth, { ORNo, transNo, payDate, amount }) {
     await client.query("SELECT set_config('app.username', $1, true)", [access.user.email]);
 
     const { rows: [result] } = await client.query(`
-      ${balances}, receipt AS (
+      ${singleSaleBalances}, receipt AS (
         INSERT INTO public.payment (orno, transno, paydate, amount, is_deleted)
         SELECT $3, b.transno, $4, $5::numeric, false FROM balances b
         WHERE $5::numeric <= b.billed - b.paid
