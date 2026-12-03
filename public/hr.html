@@ -159,66 +159,21 @@
         <!-- Status / Loading / Empty / Error Banner -->
         <div id="hrFeedback" class="hr-feedback" role="status" aria-live="polite" hidden></div>
 
-        <!-- Master-Detail Layout: Registry Table + Job Timeline / History Panel -->
-        <div class="hr-workspace-split">
-          <div class="hr-table-wrap">
-            <table class="hr-table" aria-describedby="hrTableCaption">
-              <caption id="hrTableCaption" class="sr-only">HR records table</caption>
-              <thead id="hrTableHead"></thead>
-              <tbody id="hrTableBody"></tbody>
-            </table>
-          </div>
+        <!-- Loading Skeleton for Main Table -->
+        <div id="hrTableSkeleton" class="hr-skeleton-box" aria-hidden="true" hidden>
+          <div class="hr-skel-line hr-skel-lg"></div>
+          <div class="hr-skel-line"></div>
+          <div class="hr-skel-line"></div>
+          <div class="hr-skel-line hr-skel-sm"></div>
+        </div>
 
-          <!-- Job Timeline / Employee History Component -->
-          <aside id="hrHistoryPanel" class="hr-history-panel" aria-label="Employee job timeline and history" hidden>
-            <div class="hr-history-header">
-              <div>
-                <p class="hr-history-eyebrow">Job Timeline &amp; History</p>
-                <h2 id="hrHistoryName">Employee History</h2>
-                <p id="hrHistorySubtitle" class="hr-history-sub"></p>
-              </div>
-              <button type="button" id="hrHistoryClose" class="hr-icon-btn" aria-label="Close job timeline">&times;</button>
-            </div>
-
-            <div class="hr-history-badges">
-              <span id="hrHistoryStatusBadge" class="badge badge-active">Active</span>
-              <span id="hrHistoryTenureBadge" class="badge badge-role">Hired —</span>
-            </div>
-
-            <dl class="hr-history-summary">
-              <div>
-                <dt>EMP NO</dt>
-                <dd id="hrHistEmpNo">—</dd>
-              </div>
-              <div>
-                <dt>GENDER</dt>
-                <dd id="hrHistGender">—</dd>
-              </div>
-              <div>
-                <dt>BIRTH DATE</dt>
-                <dd id="hrHistBirthDate">—</dd>
-              </div>
-              <div>
-                <dt>SEP DATE</dt>
-                <dd id="hrHistSepDate">—</dd>
-              </div>
-            </dl>
-
-            <div class="hr-timeline-section">
-              <h3 class="hr-timeline-heading">Employment &amp; Job Timeline</h3>
-              <ol id="hrTimelineList" class="hr-timeline-list"></ol>
-            </div>
-
-            <div id="hrHistoryStampRow" class="hr-history-stamp">
-              <span>Audit Stamp:</span>
-              <strong id="hrHistStamp">—</strong>
-            </div>
-
-            <div id="hrHistoryActions" class="hr-history-actions">
-              <button type="button" id="hrHistoryEditBtn" class="hr-btn hr-btn-secondary hr-btn-sm">Edit</button>
-              <button type="button" id="hrHistoryToggleBtn" class="hr-btn hr-btn-danger-outline hr-btn-sm">Delete</button>
-            </div>
-          </aside>
+        <!-- Main Table Container -->
+        <div class="hr-table-wrap" id="hrMainTableWrap">
+          <table class="hr-table" aria-describedby="hrTableCaption">
+            <caption id="hrTableCaption" class="sr-only">HR records table</caption>
+            <thead id="hrTableHead"></thead>
+            <tbody id="hrTableBody"></tbody>
+          </table>
         </div>
       </main>
     </div>
@@ -227,7 +182,7 @@
   <!-- Toast Notification -->
   <div id="hrToast" class="hr-toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- Add / Edit Modal -->
+  <!-- Add / Edit Entity Modal (Employees / Jobs / Departments) -->
   <div id="hrModalBackdrop" class="hr-modal-backdrop" hidden>
     <div class="hr-modal" role="dialog" aria-modal="true" aria-labelledby="hrModalTitle">
       <div class="hr-modal-header">
@@ -242,6 +197,103 @@
         <div class="hr-modal-actions">
           <button type="button" id="hrModalCancel" class="hr-btn hr-btn-secondary">Cancel</button>
           <button type="submit" id="hrModalSave" class="hr-btn hr-btn-primary">Save Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Job History Modal & Career Timeline (Figures 16 & 17) -->
+  <div id="hrHistoryModalBackdrop" class="hr-modal-backdrop" hidden>
+    <div class="hr-modal hr-modal-lg" role="dialog" aria-modal="true" aria-labelledby="hrHistoryModalTitle">
+      <div class="hr-modal-header">
+        <div>
+          <h2 id="hrHistoryModalTitle">Job History — Employee</h2>
+          <p id="hrHistoryEmployeeMeta" class="hr-modal-sub"></p>
+        </div>
+        <button type="button" id="hrHistoryModalClose" class="hr-icon-btn" aria-label="Close job history">&times;</button>
+      </div>
+
+      <div class="hr-history-toolbar">
+        <div id="hrHistoryStatusTabs" class="hr-status-pills hr-status-pills-compact" role="group" aria-label="Job history status filter">
+          <button type="button" class="hr-pill is-active" data-hstatus="active">
+            Active <span id="hCountActive" class="hr-pill-count">0</span>
+          </button>
+          <button type="button" class="hr-pill" data-hstatus="inactive">
+            Inactive <span id="hCountInactive" class="hr-pill-count">0</span>
+          </button>
+          <button type="button" class="hr-pill" data-hstatus="all">
+            All <span id="hCountAll" class="hr-pill-count">0</span>
+          </button>
+        </div>
+
+        <button type="button" id="hrAddHistoryBtn" class="hr-btn hr-btn-primary hr-btn-sm">
+          + Add History
+        </button>
+      </div>
+
+      <!-- Career Timeline Strip -->
+      <section class="hr-career-strip" aria-label="Career progression timeline">
+        <h3 class="hr-section-kicker">Career Timeline</h3>
+        <ol id="hrCareerTimeline" class="hr-career-track"></ol>
+      </section>
+
+      <!-- Job History Loading Skeleton / Feedback -->
+      <div id="hrHistorySkeleton" class="hr-skeleton-box" aria-hidden="true" hidden>
+        <div class="hr-skel-line"></div>
+        <div class="hr-skel-line hr-skel-sm"></div>
+      </div>
+      <div id="hrHistoryFeedback" class="hr-feedback" role="status" aria-live="polite" hidden></div>
+
+      <!-- Job History Table -->
+      <div class="hr-table-wrap">
+        <table class="hr-table">
+          <thead id="hrHistoryTableHead"></thead>
+          <tbody id="hrHistoryTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Job History Sub-Modal -->
+  <div id="hrHistoryFormBackdrop" class="hr-modal-backdrop" hidden>
+    <div class="hr-modal" role="dialog" aria-modal="true" aria-labelledby="hrHistoryFormTitle">
+      <div class="hr-modal-header">
+        <h2 id="hrHistoryFormTitle">Add Job History</h2>
+        <button type="button" id="hrHistoryFormClose" class="hr-icon-btn" aria-label="Close job history form">&times;</button>
+      </div>
+
+      <form id="hrHistoryForm" class="hr-form" novalidate>
+        <div class="hr-form-grid">
+          <div class="hr-field">
+            <label for="hrHistEffDate">Effective Date (effDate)</label>
+            <input id="hrHistEffDate" name="effDate" type="date" required />
+          </div>
+
+          <div class="hr-field">
+            <label for="hrHistSalary">Salary (₱)</label>
+            <input id="hrHistSalary" name="salary" type="number" step="0.01" min="0" required placeholder="e.g., 38000" />
+          </div>
+
+          <div class="hr-field">
+            <label for="hrHistJobSelect">Job (JOB)</label>
+            <select id="hrHistJobSelect" name="jobCode" required>
+              <option value="">Select active job</option>
+            </select>
+          </div>
+
+          <div class="hr-field">
+            <label for="hrHistDeptSelect">Department (DEPARTMENT)</label>
+            <select id="hrHistDeptSelect" name="deptCode" required>
+              <option value="">Select active department</option>
+            </select>
+          </div>
+        </div>
+
+        <p id="hrHistoryFormError" class="hr-form-error" role="alert" hidden></p>
+
+        <div class="hr-modal-actions">
+          <button type="button" id="hrHistoryFormCancel" class="hr-btn hr-btn-secondary">Cancel</button>
+          <button type="submit" id="hrHistoryFormSave" class="hr-btn hr-btn-primary">Save History</button>
         </div>
       </form>
     </div>
