@@ -12,6 +12,7 @@ const { productsRouter, productBodyError } = require('./products/routes');
 const { departmentsRouter } = require('./departments/routes');
 const { jobsRouter } = require('./jobs/routes');
 const { employeesRouter } = require('./employees/routes');
+const { reportsRouter } = require('./reports/routes');
 
 function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, securityLogger = console } = {}) {
   const app = express();
@@ -45,6 +46,7 @@ function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, 
     app.use(departmentsRouter(pool, authConfig, sessions.middleware));
     app.use(jobsRouter(pool, authConfig, sessions.middleware));
     app.use(employeesRouter(pool, authConfig, sessions.middleware));
+    app.use('/api/reports', reportsRouter(pool, authConfig, sessions.middleware));
     app.use(workspaceRouter(pool, authConfig, sessions.middleware));
     app.get('/products.html', (req, res) => res.redirect('/workspace/product'));
   }
