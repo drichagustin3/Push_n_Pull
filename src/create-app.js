@@ -13,6 +13,7 @@ const { departmentsRouter } = require('./departments/routes');
 const { jobsRouter } = require('./jobs/routes');
 const { employeesRouter } = require('./employees/routes');
 const { salesRouter, salesBodyError } = require('./sales/routes');
+const { paymentsRouter } = require('./payments/routes');
 
 function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, securityLogger = console } = {}) {
   const app = express();
@@ -21,7 +22,7 @@ function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, 
   if (authConfig) app.set('trust proxy', authConfig.trustProxy);
   app.use(express.json({ limit: '100kb' }));
   app.use('/api/products', productBodyError);
-  app.use('/api/sales', salesBodyError);
+  app.use(['/api/sales', '/api/payments'], salesBodyError);
 
   // Liveness only: database connectivity is checked separately during startup.
   app.get(['/health', '/api/health'], (req, res) => {
@@ -48,6 +49,7 @@ function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, 
     app.use(jobsRouter(pool, authConfig, sessions.middleware));
     app.use(employeesRouter(pool, authConfig, sessions.middleware));
     app.use('/api/sales', salesRouter(pool, authConfig, sessions.middleware));
+    app.use('/api/payments', paymentsRouter(pool, authConfig, sessions.middleware));
     app.use(workspaceRouter(pool, authConfig, sessions.middleware));
     app.get('/products.html', (req, res) => res.redirect('/workspace/product'));
   }
