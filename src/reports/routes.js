@@ -3,6 +3,7 @@ const { AuthError } = require('../auth/service');
 const { createAuthorization } = require('../rbac/middleware');
 const { employeeNumber, invalid } = require('../employees/validation');
 const { productMaster, activeEmployees, allEmployees, employeeJobHistory } = require('./service');
+const { analyticsFilters, salesAnalytics } = require('./sales-analytics');
 
 function reportsRouter(pool, config, sessions) {
   const router = Router();
@@ -19,10 +20,15 @@ function reportsRouter(pool, config, sessions) {
     ['/all-employees', 'report.all_emp', 'All Employees', (req) => allEmployees(pool, req.access)],
     ['/employee-job-history/:empNo', historyRight, 'Employee Job History',
       (req) => employeeJobHistory(pool, req.auth, employeeNumber(req.params.empNo), historyRight)],
+    ...[
+      ['customers', 'Top Customers'], ['products', 'Top Products'], ['sales', 'Top Sales'],
+    ].map(([kind, title]) => [
+      '/top-' + kind, 'report.top_' + kind, title, (req) => salesAnalytics(pool, kind, analyticsFilters(req.query)), true,
+    ]),
   ];
-  for (const [path, right, reportTitle, read] of reports) {
+  for (const [path, right, reportTitle, read, acceptsFilters] of reports) {
     router.get(path, access.requireRight(right), async (req, res) => {
-      if (Object.keys(req.query).length) throw invalid('This report does not accept query parameters.');
+      if (!acceptsFilters && Object.keys(req.query).length) throw invalid('This report does not accept query parameters.');
       const { first_name, last_name } = req.access.user;
       const report = await read(req);
       res.json({
