@@ -3,6 +3,8 @@ const ACTIONS = [
   ['POST', /^\/api\/products\/?$/, 'product.add'], ['PUT', /^\/api\/products\/[^/]+\/?$/, 'product.edit'], ['DELETE', /^\/api\/products\/[^/]+\/?$/, 'product.delete'],
   ['POST', /^\/api\/products\/[^/]+\/prices\/?$/, 'price.add'], ['PUT', /^\/api\/products\/[^/]+\/prices\/[^/]+\/?$/, 'price.edit'], ['DELETE', /^\/api\/products\/[^/]+\/prices\/[^/]+\/?$/, 'price.delete'],
   ['POST', /^\/api\/sales\/?$/, 'sale.add'],
+  ['PUT', /^\/api\/sales\/[^/]+\/?$/, 'sale.edit'],
+  ['DELETE', /^\/api\/sales\/[^/]+\/?$/, 'sale.delete'],
   ['POST', /^\/api\/sales\/[^/]+\/details\/?$/, 'saledetail.add'],
   ['PUT', /^\/api\/sales\/[^/]+\/details\/[^/]+\/?$/, 'saledetail.edit'],
   ['DELETE', /^\/api\/sales\/[^/]+\/details\/[^/]+\/?$/, 'saledetail.delete'],

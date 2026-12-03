@@ -1,9 +1,9 @@
 const { AuthError, unauthenticated } = require('../auth/service');
 const { forbidden, loadAccess } = require('../rbac/service');
 const { historicalPrice, activeTotal } = require('./pricing');
+const { employeeName, lockSaleReference, verifySaleAudit } = require('./header-contract');
 
 const canSeeMetadata = (access) => ['admin', 'superadmin'].includes(access.user.role);
-const employeeName = "concat_ws(' ', e.firstname, e.lastname)";
 
 function saleRecord(row, metadata) {
   const { is_deleted, stamp, ...sale } = row;
@@ -78,16 +78,8 @@ async function createSale(pool, auth, { salesDate, custNo, empNo }) {
     // Serialize allocation with other Sales writers and take the Sales lock
     // before the customer row, matching the Customer deactivation lock order.
     await client.query('LOCK TABLE public.sales IN SHARE ROW EXCLUSIVE MODE');
-    const customer = (await client.query(`
-      SELECT custname AS "customerName" FROM public.customer
-      WHERE custno = $1 AND NOT is_deleted FOR SHARE
-    `, [custNo])).rows[0];
-    if (!customer) throw new AuthError(422, 'active_customer_required', 'Select an active customer.');
-    const employee = (await client.query(`
-      SELECT ${employeeName} AS "employeeName" FROM public.employee e
-      WHERE e.empno = $1 AND NOT e.is_deleted FOR SHARE
-    `, [empNo])).rows[0];
-    if (!employee) throw new AuthError(422, 'active_employee_required', 'Select an active employee.');
+    const customer = await lockSaleReference(client, 'customer', custNo);
+    const employee = await lockSaleReference(client, 'employee', empNo);
 
     const { rows: [number] } = await client.query(`
       SELECT coalesce(max(substring(upper(transno) FROM '^T-([0-9]+)$')::int), 0) + 1 AS next
@@ -104,19 +96,10 @@ async function createSale(pool, auth, { salesDate, custNo, empNo }) {
                 empno AS "empNo", is_deleted, stamp
     `, [transNo, salesDate, custNo, empNo]);
 
-    const prefix = 'CREATED ' + access.user.email + ' ';
-    if (!sale || sale.is_deleted || !sale.stamp?.startsWith(prefix) ||
-        !/^\d{4}-\d{2}-\d{2} (0[1-9]|1[0-2]):[0-5]\d (AM|PM)$/.test(sale.stamp.slice(prefix.length))) {
+    if (!sale || sale.is_deleted) {
       throw new AuthError(503, 'sales_audit_unavailable', 'Sale creation requires the Sales audit and stamp contract.');
     }
-    const audit = await client.query(`
-      SELECT 1 FROM public.audit_log
-      WHERE table_name = 'sales' AND record_key = $1 AND action = 'ADD' AND action_by = $2
-        AND new_values->>'stamp' = $3 AND action_at >= transaction_timestamp()
-    `, [transNo, access.user.email, sale.stamp]);
-    if (audit.rowCount !== 1) {
-      throw new AuthError(503, 'sales_audit_unavailable', 'Sale creation requires the Sales audit and stamp contract.');
-    }
+    await verifySaleAudit(client, transNo, sale.stamp, access.user.email, 'CREATED', 'ADD');
 
     await client.query('COMMIT');
     return { sale: saleRecord({ ...sale, ...customer, ...employee, total: '0.00' }, canSeeMetadata(access)) };
@@ -128,4 +111,4 @@ async function createSale(pool, auth, { salesDate, custNo, empNo }) {
   }
 }
 
-module.exports = { listSales, createSale, customerLookup, employeeLookup };
+module.exports = { listSales, createSale, customerLookup, employeeLookup, saleRecord };

@@ -146,7 +146,7 @@ test('Sales Header API against disposable PostgreSQL', {
       assert.equal((await response(await create('creator', { ...payload, empNo }), 422)).error, 'active_employee_required');
     }
     assert.deepEqual(await counts(), { sales: 0, audit: 0 });
-    await response(await request(sales + '/T-001', 'admin', { ...json({ transNo: 'T-005' }), method: 'PUT' }), 404);
+    await response(await request(sales + '/T-001', 'admin', { ...json({ transNo: 'T-005' }), method: 'PUT' }), 400);
   });
 
   await t.test('legacy Sales stamp fails closed and rolls back the header and trigger audit', async () => {

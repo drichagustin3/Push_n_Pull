@@ -4,16 +4,17 @@ const { employeeNumber, isoDate } = require('../employees/validation');
 
 const invalid = (message) => new AuthError(400, 'validation_error', message);
 
-function validateSale(body) {
+function validateSale(body, editing = false) {
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      (editing && !Object.keys(body).length) ||
       Object.keys(body).some((key) => !['salesDate', 'custNo', 'empNo'].includes(key))) {
     throw invalid('Provide only salesDate, custNo, and empNo.');
   }
   try {
     return {
-      salesDate: isoDate(body.salesDate, 'Sales date'),
-      custNo: customerNumber(body.custNo),
-      empNo: employeeNumber(body.empNo),
+      ...(!editing || Object.hasOwn(body, 'salesDate') ? { salesDate: isoDate(body.salesDate, 'Sales date') } : {}),
+      ...(!editing || Object.hasOwn(body, 'custNo') ? { custNo: customerNumber(body.custNo) } : {}),
+      ...(!editing || Object.hasOwn(body, 'empNo') ? { empNo: employeeNumber(body.empNo) } : {}),
     };
   } catch (error) {
     if (error instanceof CustomerValidationError) throw invalid(error.message);
@@ -52,14 +53,14 @@ function transactionNumber(value) {
   return value;
 }
 
-function requireSalesWrite(config) {
+function requireSalesWrite(config, { allowEmpty = false } = {}) {
   return (req, res, next) => {
     if (req.get('origin') !== config.origin) {
       throw new AuthError(403, 'invalid_origin', 'Request origin is not allowed.');
     }
     if (config.secure && !req.secure) throw new AuthError(400, 'https_required', 'A secure HTTPS connection is required.');
     const hasBody = req.get('transfer-encoding') || Number(req.get('content-length') || 0) > 0;
-    if ((req.method !== 'DELETE' || hasBody) && !req.is('application/json')) {
+    if ((!allowEmpty && req.method !== 'DELETE' || hasBody) && !req.is('application/json')) {
       throw new AuthError(415, 'unsupported_media_type', 'Content-Type must be application/json.');
     }
     next();
