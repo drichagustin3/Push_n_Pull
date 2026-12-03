@@ -1,5 +1,6 @@
 const { AuthError, unauthenticated } = require('../auth/service');
 const { forbidden, loadAccess } = require('../rbac/service');
+const { historicalPrice, activeTotal } = require('./pricing');
 
 const canSeeMetadata = (access) => ['admin', 'superadmin'].includes(access.user.role);
 const employeeName = "concat_ws(' ', e.firstname, e.lastname)";
@@ -31,17 +32,9 @@ async function listSales(pool, access, filter) {
            totals.amount AS total
     FROM matched m
     CROSS JOIN LATERAL (
-      SELECT CASE
-        WHEN count(*) FILTER (WHERE d.quantity IS NULL OR price.unitprice IS NULL) > 0 THEN NULL
-        ELSE round(coalesce(sum(d.quantity * price.unitprice), 0), 2)::text
-      END AS amount
+      SELECT ${activeTotal()} AS amount
       FROM public.salesdetail d
-      LEFT JOIN LATERAL (
-        SELECT h.unitprice
-        FROM public.pricehist h
-        WHERE h.prodcode = d.prodcode AND NOT h.is_deleted AND h.effdate <= m.salesdate
-        ORDER BY h.effdate DESC LIMIT 1
-      ) price ON true
+      ${historicalPrice('m.salesdate')}
       WHERE d.transno = m.transno AND NOT d.is_deleted AND NOT m.is_deleted
     ) totals
     ORDER BY m.salesdate DESC NULLS LAST, m.transno DESC
