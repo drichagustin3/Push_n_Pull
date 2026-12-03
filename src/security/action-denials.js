@@ -2,6 +2,7 @@ const ACTIONS = [
   ['POST', /^\/api\/customers\/?$/, 'customer.add'], ['PUT', /^\/api\/customers\/[^/]+\/?$/, 'customer.edit'], ['DELETE', /^\/api\/customers\/[^/]+\/?$/, 'customer.delete'],
   ['POST', /^\/api\/products\/?$/, 'product.add'], ['PUT', /^\/api\/products\/[^/]+\/?$/, 'product.edit'], ['DELETE', /^\/api\/products\/[^/]+\/?$/, 'product.delete'],
   ['POST', /^\/api\/products\/[^/]+\/prices\/?$/, 'price.add'], ['PUT', /^\/api\/products\/[^/]+\/prices\/[^/]+\/?$/, 'price.edit'], ['DELETE', /^\/api\/products\/[^/]+\/prices\/[^/]+\/?$/, 'price.delete'],
+  ['POST', /^\/api\/sales\/?$/, 'sale.add'],
 ];
 function actionDenials(logger = console) {
   return (req, res, next) => {
