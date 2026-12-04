@@ -1,4 +1,4 @@
-# [S1-SM-04] Sprint 1 Mid-Sprint Check Notes: Week 1
+# [S2-SM-04] Sprint 2 Mid-Sprint Check Notes: Week 3
 
 **Project:** HOPE, Inc. ERP | **Sprint:** 2 | **Coverage:** Week 2 (Days 1-5) | 
 
@@ -93,4 +93,4 @@
 
 - **Daily sync:** every day from Day 6 to Day 10.
 - **Impediment review:** Day 7 (re-check I-01; decide on carryover).
-- **Sprint 1 review and retrospective:** Day 10 (S1-SM-05).
+- **Sprint 2 review and retrospective:** Day 10 (S2-SM-05).
