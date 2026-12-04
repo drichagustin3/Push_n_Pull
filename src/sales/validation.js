@@ -45,25 +45,4 @@ function validateListQuery({ search = '', status = 'active', limit = '50', offse
   };
 }
 
-function transactionNumber(value) {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9-]{0,7}$/.test(value)) {
-    throw invalid('Transaction number must contain 1 to 8 letters, digits or hyphens.');
-  }
-  return value;
-}
-
-function requireSalesWrite(config) {
-  return (req, res, next) => {
-    if (req.get('origin') !== config.origin) {
-      throw new AuthError(403, 'invalid_origin', 'Request origin is not allowed.');
-    }
-    if (config.secure && !req.secure) throw new AuthError(400, 'https_required', 'A secure HTTPS connection is required.');
-    const hasBody = req.get('transfer-encoding') || Number(req.get('content-length') || 0) > 0;
-    if ((req.method !== 'DELETE' || hasBody) && !req.is('application/json')) {
-      throw new AuthError(415, 'unsupported_media_type', 'Content-Type must be application/json.');
-    }
-    next();
-  };
-}
-
-module.exports = { validateSale, validateListQuery, transactionNumber, requireSalesWrite };
+module.exports = { validateSale, validateListQuery };

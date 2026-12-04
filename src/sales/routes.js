@@ -1,11 +1,17 @@
 const { Router } = require('express');
 const { AuthError } = require('../auth/service');
 const { createAuthorization } = require('../rbac/middleware');
-const { validateSale, validateListQuery, transactionNumber, requireSalesWrite } = require('./validation');
+const { validateSale, validateListQuery } = require('./validation');
 const { listSales, createSale, customerLookup, employeeLookup } = require('./service');
 const { readDetails, writeDetail } = require('./details');
 const { ProductValidationError, validateProductCode } = require('../products/validation');
-const { paymentHistory } = require('../payments/service');
+
+function transactionNumber(value) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,7}$/.test(value)) {
+    throw new AuthError(400, 'validation_error', 'Transaction number must contain 1 to 8 letters, digits or hyphens.');
+  }
+  return value;
+}
 
 function validateDetail(body, action) {
   const keys = action === 'add' ? ['prodCode', 'quantity'] : ['quantity'];
@@ -35,7 +41,19 @@ function salesRouter(pool, config, sessions) {
   router.get('/lookups/employees', salesAccess, async (req, res) => {
     res.json(await employeeLookup(pool));
   });
-  const writeRequest = requireSalesWrite(config);
+  function writeRequest(req, res, next) {
+    if (req.get('origin') !== config.origin) {
+      throw new AuthError(403, 'invalid_origin', 'Request origin is not allowed.');
+    }
+    if (config.secure && !req.secure) {
+      throw new AuthError(400, 'https_required', 'A secure HTTPS connection is required.');
+    }
+    const hasBody = req.get('transfer-encoding') || Number(req.get('content-length') || 0) > 0;
+    if ((req.method !== 'DELETE' || hasBody) && !req.is('application/json')) {
+      throw new AuthError(415, 'unsupported_media_type', 'Content-Type must be application/json.');
+    }
+    next();
+  }
   router.post('/', access.requireRight('sale.add'), writeRequest, async (req, res) => {
     res.status(201).json(await createSale(pool, req.auth, validateSale(req.body)));
   });
@@ -59,10 +77,6 @@ function salesRouter(pool, config, sessions) {
   router.post(details, access.requireRight('saledetail.add'), writeRequest, detailWrite('add'));
   router.put(details + '/:prodCode', access.requireRight('saledetail.edit'), writeRequest, detailWrite('edit'));
   router.delete(details + '/:prodCode', access.requireRight('saledetail.delete'), writeRequest, detailWrite('delete'));
-  router.get('/:transNo/payments', access.requireRight('saledetail.view'), async (req, res) => {
-    if (Object.keys(req.query).length) throw new AuthError(400, 'validation_error', 'Payment history does not accept query filters.');
-    res.json(await paymentHistory(pool, req.access, transactionNumber(req.params.transNo)));
-  });
   router.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error instanceof AuthError || error instanceof ProductValidationError) {
