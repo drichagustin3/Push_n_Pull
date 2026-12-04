@@ -350,46 +350,53 @@
     throw new Error(fallbackMsg || `Request failed (${status})`);
   }
 
-  function normalizeDepartment(item, idx = 0) {
-    const deptCode = item.deptCode ?? item.code ?? `DEPT-${idx + 1}`;
+function normalizeDepartment(item, idx = 0) {
+    const deptCode = item.deptCode ?? item.deptcode ?? item.code ?? `DEPT-${idx + 1}`;
     return {
       ...item,
       id: item.id ?? deptCode,
       deptCode,
-      deptName: item.deptName ?? item.name ?? "",
-      status: item.status === "inactive" ? "inactive" : "active",
+      deptName: item.deptName ?? item.deptname ?? item.name ?? "",
+      status: String(item.status || "active").toLowerCase() === "inactive" ? "inactive" : "active",
       stamp: item.stamp || item.updatedAt || formatStamp("System"),
     };
   }
 
   function normalizeJob(item, idx = 0) {
-    const jobCode = item.jobCode ?? item.code ?? `JOB-${idx + 1}`;
+    const jobCode = item.jobCode ?? item.jobcode ?? item.code ?? `JOB-${idx + 1}`;
     return {
       ...item,
       id: item.id ?? jobCode,
       jobCode,
-      jobDesc: item.jobDesc ?? item.description ?? item.title ?? "",
-      deptCode: item.deptCode ?? item.departmentCode ?? "",
-      status: item.status === "inactive" ? "inactive" : "active",
+      jobDesc: item.jobDesc ?? item.jobdesc ?? item.description ?? item.title ?? "",
+      deptCode: item.deptCode ?? item.deptcode ?? item.departmentCode ?? "",
+      status: String(item.status || "active").toLowerCase() === "inactive" ? "inactive" : "active",
       stamp: item.stamp || item.updatedAt || formatStamp("System"),
     };
   }
 
   function normalizeEmployee(item, idx = 0) {
-    const empNo = item.empNo ?? item.code ?? `EMP-${String(idx + 1).padStart(3, "0")}`;
-    const sepRaw = item.sepDate ? formatDateDisplay(item.sepDate) : "";
-    const sepDate = sepRaw === "—" ? "" : sepRaw;
-    const isInactive = item.status === "inactive" || Boolean(sepDate);
+    const empNo = item.empNo ?? item.empno ?? item.code ?? `EMP-${String(idx + 1).padStart(3, "0")}`;
+    const rawSep = item.sepDate ?? item.sepdate ?? "";
+    const sepRaw = rawSep ? formatDateDisplay(rawSep) : "";
+    const sepDate = sepRaw === "—" || sepRaw === "â€”" ? "" : sepRaw;
+    const isInactive = String(item.status || "").toLowerCase() === "inactive" || Boolean(sepDate);
 
     return {
       ...item,
       id: item.id ?? empNo,
       empNo,
-      lastName: item.lastName ?? "",
-      firstName: item.firstName ?? "",
-      gender: formatGenderCode(item.gender) === "—" ? "" : formatGenderCode(item.gender),
-      birthDate: item.birthDate ? String(item.birthDate).slice(0, 10) : "",
-      hireDate: item.hireDate ? String(item.hireDate).slice(0, 10) : "",
+      lastName: item.lastName ?? item.lastname ?? "",
+      firstName: item.firstName ?? item.firstname ?? "",
+      gender: formatGenderCode(item.gender) === "—" || formatGenderCode(item.gender) === "â€”"
+        ? ""
+        : formatGenderCode(item.gender),
+      birthDate: (item.birthDate ?? item.birthdate)
+        ? String(item.birthDate ?? item.birthdate).slice(0, 10)
+        : "",
+      hireDate: (item.hireDate ?? item.hiredate)
+        ? String(item.hireDate ?? item.hiredate).slice(0, 10)
+        : "",
       sepDate,
       status: isInactive ? "inactive" : "active",
       stamp: item.stamp || item.updatedAt || formatStamp("System"),
@@ -458,7 +465,9 @@
         throw new Error(`Request failed (${res.status})`);
       }
       const payload = await res.json();
-      const rows = Array.isArray(payload) ? payload : payload.data || payload.items || [];
+      const rows = Array.isArray(payload)
+        ? payload
+        : payload[tabKey] || payload.data || payload.items || payload.records || [];
       return rows.map((item, idx) => normalizer(item, idx));
     } catch (err) {
       if (err?.message?.includes("Access denied") || err?.message?.includes("401")) {
@@ -1377,11 +1386,19 @@
 
   async function apiRequest(method, url, body) {
     try {
+      const headers = {
+        Accept: "application/json",
+        Origin: window.location.origin,
+      };
+      if (body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+
       const res = await fetch(url, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers,
         credentials: "same-origin",
-        body: body ? JSON.stringify(body) : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
       });
 
       if (res.status === 401 || res.status === 403) {
