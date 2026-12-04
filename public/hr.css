@@ -79,6 +79,10 @@
   margin-bottom: 1rem;
 }
 
+.hr-status-pills-compact {
+  margin-bottom: 0;
+}
+
 .hr-pill {
   display: inline-flex;
   align-items: center;
@@ -210,17 +214,6 @@
   color: var(--teal-primary);
 }
 
-.hr-workspace-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.hr-workspace-split.has-profile {
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
-}
-
 .hr-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -261,10 +254,6 @@
   background: rgba(15, 118, 110, 0.03);
 }
 
-.hr-table tbody tr.is-selected {
-  background: var(--teal-tint);
-}
-
 .hr-table tbody tr.is-inactive {
   background: #FAF6F4;
   color: var(--text-muted);
@@ -279,95 +268,115 @@
 .hr-actions {
   display: flex;
   gap: 0.35rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
-.hr-profile-panel {
+/* Loading Skeleton */
+.hr-skeleton-box {
   border: 1px solid var(--border-sand);
-  border-radius: 0.65rem;
+  border-radius: 0.6rem;
   background: var(--bg-card);
-  padding: 1.15rem 1.25rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
 }
 
-.hr-profile-panel[hidden] {
-  display: none;
+.hr-skel-line {
+  height: 0.9rem;
+  border-radius: 0.35rem;
+  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--bg-sand) 50%, var(--bg-soft) 75%);
+  background-size: 200% 100%;
+  animation: hrPulse 1.3s ease-in-out infinite;
 }
 
-.hr-profile-header {
+.hr-skel-lg {
+  width: 100%;
+}
+
+.hr-skel-sm {
+  width: 55%;
+}
+
+@keyframes hrPulse {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Job History Modal & Career Timeline */
+.hr-history-toolbar {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
 }
 
-.hr-profile-eyebrow {
-  margin: 0 0 0.2rem;
-  font-size: 0.74rem;
+.hr-career-strip {
+  border: 1px solid var(--border-sand);
+  border-radius: 0.6rem;
+  background: var(--bg-soft);
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.hr-section-kicker {
+  margin: 0 0 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--teal-primary);
 }
 
-.hr-profile-header h2 {
+.hr-career-track {
+  list-style: none;
   margin: 0;
-  font-size: 1.1rem;
-  color: var(--text-espresso);
-}
-
-.hr-profile-sub {
-  margin: 0.2rem 0 0;
-  font-size: 0.84rem;
-  color: var(--text-umber);
-}
-
-.hr-profile-badges {
+  padding: 0;
   display: flex;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.9rem;
+  gap: 0.75rem;
+  overflow-x: auto;
 }
 
-.hr-profile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem 0.85rem;
-  margin: 0 0 0.9rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border-sand);
+.hr-career-node {
+  flex: 0 0 190px;
+  border: 1px solid var(--border-sand);
+  border-radius: 0.5rem;
+  background: var(--bg-card);
+  padding: 0.65rem 0.75rem;
 }
 
-.hr-profile-grid dt {
+.hr-career-node.is-inactive {
+  opacity: 0.65;
+  background: #FAF6F4;
+}
+
+.hr-career-date {
+  display: block;
   font-size: 0.74rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--text-muted);
+  color: var(--teal-primary);
 }
 
-.hr-profile-grid dd {
-  margin: 0.15rem 0 0;
-  font-size: 0.88rem;
+.hr-career-title {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
   color: var(--text-espresso);
-  word-break: break-word;
+  margin-top: 0.15rem;
 }
 
-.hr-profile-stamp {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
+.hr-career-sub {
+  display: block;
   font-size: 0.78rem;
-  color: var(--text-muted);
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--border-sand);
-}
-
-.hr-profile-actions {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  margin-top: 0.65rem;
+  color: var(--text-umber);
+  margin-top: 0.15rem;
 }
 
 .hr-feedback {
@@ -398,7 +407,7 @@
   font-size: 0.86rem;
   font-weight: 500;
   box-shadow: 0 12px 28px rgba(44, 30, 25, 0.22);
-  z-index: 60;
+  z-index: 80;
 }
 
 .hr-toast[hidden] {
@@ -420,6 +429,14 @@
   z-index: 50;
 }
 
+#hrHistoryFormBackdrop {
+  z-index: 60;
+}
+
+#hrConfirmBackdrop {
+  z-index: 70;
+}
+
 .hr-modal-backdrop[hidden] {
   display: none;
 }
@@ -436,6 +453,10 @@
   box-shadow: 0 18px 40px rgba(44, 30, 25, 0.18);
 }
 
+.hr-modal-lg {
+  max-width: 860px;
+}
+
 .hr-modal-sm {
   max-width: 420px;
 }
@@ -443,7 +464,8 @@
 .hr-modal-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 0.75rem;
   margin-bottom: 1rem;
 }
 
@@ -451,6 +473,12 @@
   margin: 0;
   font-size: 1.15rem;
   color: var(--text-espresso);
+}
+
+.hr-modal-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+  color: var(--text-umber);
 }
 
 .hr-confirm-copy {
@@ -503,8 +531,18 @@
   background: var(--bg-card);
 }
 
+.hr-field input.is-invalid,
+.hr-field select.is-invalid {
+  border-color: #DC2626;
+  background: #FEF2F2;
+}
+
 .hr-form-error {
   margin: 0.75rem 0 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.4rem;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
   font-size: 0.84rem;
   color: #991B1B;
 }
@@ -516,21 +554,15 @@
   margin-top: 1.25rem;
 }
 
-@media (max-width: 960px) {
-  .hr-workspace-split.has-profile {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 700px) {
   .hr-top-bar,
-  .hr-toolbar {
+  .hr-toolbar,
+  .hr-history-toolbar {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .hr-form-grid,
-  .hr-profile-grid {
+  .hr-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -16,3 +16,15 @@
 #employeeEditor form label { display: grid; gap: .25rem; margin-block: .5rem; }
 #employeeEditor::backdrop { background: #17203388; }
 #employeeError { color: #a51d28; }
+
+#employeeProfile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .85rem 1.5rem;
+  margin-block: 1rem 1.5rem;
+  padding: 1rem;
+  background: #f3f5f4;
+}
+#employeeProfile dt { font-weight: 600; }
+#employeeProfile dd { margin: 0; overflow-wrap: anywhere; }
+#jobTimeline button, #employees td a { margin-inline-end: .5rem; }

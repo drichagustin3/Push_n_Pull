@@ -315,4 +315,246 @@ test('Employee Management over live HTTP and PostgreSQL', {
     assert.match(restored.stamp, /^RESTORED admin@employee-test\.example\.test /);
     assert.deepEqual((await employeeAudit('E-012')).map(({ action }) => action), ['ADD','DELETE','RESTORE']);
   });
+
+  await t.test('Job History composite identity, active references, audit and independently revoked write rights', async () => {
+    const path = endpoint + '/E-010/history';
+    const key = '/J010/2024-04-03';
+    const input = { jobCode: 'J010', deptCode: 'D10', effDate: '2024-04-03', salary: '0.00' };
+    assert.equal((await request(path, undefined, 'POST', input)).status, 401);
+    assert.equal((await request(path, 'none', 'POST', input)).status, 403);
+    assert.equal((await request(path, 'user', 'POST', input)).status, 403);
+    await setRight('user', 'jobhistory.add', true);
+    for (const bad of [{ salary: '-1' }, { salary: '1.234' }, { salary: '100000000.00' }, { salary: 'Infinity' },
+      { effDate: '2024-02-30' }, { effDate: '2019-01-01' }, { actor: 'other' }, { stamp: 'forged' },
+      { is_deleted: true }, { status: 'inactive' }, { deptCode: 'MISS' }]) {
+      assert.equal((await request(path, 'user', 'POST', { ...input, ...bad })).status, 400);
+    }
+    assert.equal((await request(endpoint + '/E-999/history', 'user', 'POST', input)).status, 404);
+    assert.equal((await request(endpoint + '/E-002/history', 'user', 'POST', input)).status, 404);
+    assert.equal((await request(path, 'user', 'POST', { ...input, deptCode: 'MIS' })).status, 404);
+    assert.equal((await request(path, 'user', 'POST', { ...input, jobCode: 'MISS' })).status, 404);
+    await pool.query("INSERT INTO job(jobcode,jobdesc,is_deleted) VALUES ('J011','Inactive job',true),('J012','Other job',false)");
+    await pool.query("INSERT INTO department(deptcode,deptname,is_deleted) VALUES ('D11','Inactive dept',true),('D12','Active dept',false)");
+    assert.equal((await request(path, 'user', 'POST', { ...input, jobCode: 'J011' })).status, 409);
+    assert.equal((await request(path, 'user', 'POST', { ...input, deptCode: 'D11' })).status, 409);
+    const added = await request(path, 'user', 'POST', input);
+    assert.equal(added.status, 201);
+    const identity = { empNo: 'E-010', jobCode: input.jobCode, effDate: input.effDate };
+    assert.deepEqual((await added.json()).entry, identity);
+    assert.equal((await request(path, 'user')).status, 403);
+    assert.equal((await request(path, 'user', 'POST', input)).status, 409);
+    assert.equal((await request(path, 'user', 'POST', { ...input, jobCode: 'J012' })).status, 409);
+    await setRight('user', 'jobhistory.add', false);
+    assert.equal((await request(path, 'user', 'POST', { ...input, effDate: '2024-05-01' })).status, 403);
+    const edit = { deptCode: 'D12', salary: '12345.67' };
+    assert.equal((await request(path + key, 'user', 'PUT', edit)).status, 403);
+    await setRight('user', 'jobhistory.edit', true);
+    assert.equal((await request(endpoint + '/E-012/history' + key, 'user', 'PUT', edit)).status, 404);
+    assert.equal((await request(path + key, 'user', 'PUT', { ...edit, jobCode: 'J012' })).status, 400);
+    assert.equal((await request(path + key, 'user', 'PUT', { ...edit, effDate: input.effDate })).status, 400);
+    assert.deepEqual((await (await request(path + key, 'user', 'PUT', edit)).json()).entry, identity);
+    assert.equal((await request(path + key, 'user', 'PUT', edit)).status, 200);
+    await setRight('user', 'jobhistory.edit', false);
+    assert.equal((await request(path + key, 'user', 'PUT', edit)).status, 403);
+    assert.equal((await request(path + key, 'user', 'DELETE')).status, 403);
+    await setRight('user', 'jobhistory.delete', true);
+    assert.equal((await request(path + key, 'user', 'DELETE', { actor: 'other' })).status, 400);
+    assert.equal((await request(path + key, 'user', 'DELETE')).status, 200);
+    assert.equal((await request(path + key + '/restore', 'user', 'POST')).status, 403);
+    await setRight('user', 'jobhistory.delete', false);
+    assert.equal((await request(path + key, 'user', 'DELETE')).status, 403);
+    assert.equal((await request(path + key + '/restore', 'admin', 'POST')).status, 200);
+    assert.equal((await request(path + key + '/restore', 'admin', 'POST')).status, 409);
+    const events = (await pool.query(`SELECT action,new_values->>'stamp' AS stamp FROM audit_log
+      WHERE table_name='jobhistory' AND record_key='E-010|J010|2024-04-03' ORDER BY audit_id`)).rows;
+    assert.deepEqual(events.map((event) => event.action), ['ADD','EDIT','DELETE','RESTORE']);
+    assert.deepEqual(events.map((event) => event.stamp.split(' ')[0]), ['CREATED','EDITED','DELETED','EDITED']);
+  });
+
+  await t.test('Job History view grants are independent and keep protected data out of other responses', async () => {
+    const path = endpoint + '/E-010/history';
+    const page = '/workspace/human_resources/employees/E-010/history';
+    await setRight('user', 'jobhistory.add', true);
+    assert.equal((await request(path, undefined)).status, 401);
+    assert.equal((await request(path, 'user')).status, 403);
+    assert.equal((await request(page, 'user')).status, 403);
+    await pool.query(`INSERT INTO jobhistory(empno,jobcode,deptcode,effdate,salary,is_deleted)
+      VALUES ('E-010','J012','D12','2025-01-01',70000,true)`);
+    const privileged = await (await request(path, 'admin')).json();
+    assert.deepEqual(privileged.history.map(({ effDate }) => effDate), ['2025-01-01','2024-04-03','2022-01-01']);
+    assert.equal(privileged.history[0].status, 'inactive');
+    assert.ok(privileged.history[0].stamp);
+    assert.deepEqual(privileged.options.jobs.map(({ code }) => code), ['J010','J012']);
+    assert.deepEqual(privileged.options.departments.map(({ code }) => code), ['D10','D12']);
+    await setRight('user', 'jobhistory.add', false);
+    await setRight('user', 'jobhistory.view', true);
+    const allowed = await request(path, 'user');
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.headers.get('cache-control'), 'no-store');
+    const read = await allowed.json();
+    assert.deepEqual(read.history.map(({ effDate }) => effDate), ['2024-04-03','2022-01-01']);
+    assert.equal(read.history[0].salary, '12345.67');
+    assert.equal(read.history[0].deptCode, 'D12');
+    for (const entry of read.history) {
+      for (const field of ['status','stamp','birthDate']) assert.equal(Object.hasOwn(entry, field), false);
+    }
+    assert.equal(Object.hasOwn(read, 'options'), false);
+    const html = await request(page, 'user');
+    assert.equal(html.status, 200);
+    assert.equal(html.headers.get('cache-control'), 'no-store');
+    assert.doesNotMatch(await html.text(), /12345\.67|70000\.00/);
+    await setRight('user', 'jobhistory.view', false);
+    for (const url of [path, page]) {
+      const denied = await request(url, 'user');
+      assert.equal(denied.status, 403);
+      assert.doesNotMatch(await denied.text(), /12345\.67|70000\.00/);
+    }
+    const employeeList = await request(endpoint + '?search=E-010', 'user');
+    assert.doesNotMatch(await employeeList.text(), /12345\.67|70000\.00|birthDate/);
+  });
+
+  await t.test('Job History concurrent writes, unique active dates and audit rollback preserve history', async () => {
+    const path = endpoint + '/E-010/history';
+    const other = endpoint + '/E-012/history';
+    const date = '2100-05-01';
+    const values = { jobCode: 'J012', deptCode: 'D10', effDate: date, salary: '99999999.99' };
+    const target = path + '/J012/' + date;
+    const original = (await pool.query("SELECT * FROM employee WHERE empno='E-010'")).rows[0];
+    const prior = (await pool.query("SELECT * FROM jobhistory WHERE empno='E-010' AND effdate='2022-01-01'")).rows[0];
+    const status = (responses) => responses.map((response) => response.status).sort();
+    assert.deepEqual(status(await Promise.all([request(path, 'admin', 'POST', values),
+      request(path, 'super', 'POST', values)])), [201,409]);
+    assert.equal((await request(other, 'admin', 'POST', values)).status, 201);
+    await setRight('user', 'jobhistory.add', true);
+    await setRight('user', 'jobhistory.view', true);
+    await pool.query('UPDATE app_user SET blocked=true WHERE user_id=$1', [ids.user]);
+    assert.ok([401,403].includes((await request(path, 'user')).status));
+    assert.ok([401,403].includes((await request(path, 'user', 'POST', { ...values, effDate: '2100-05-02' })).status));
+    assert.deepEqual(status(await Promise.all([request(target, 'admin', 'DELETE'),
+      request(target, 'super', 'DELETE')])), [200,409]);
+    assert.equal((await request(path, 'admin', 'POST', values)).status, 409);
+    assert.equal((await request(path, 'admin', 'POST', { ...values, jobCode: 'J010' })).status, 201);
+    assert.equal((await request(target + '/restore', 'admin', 'POST')).status, 409);
+    assert.equal((await request(path + '/J010/' + date, 'admin', 'DELETE')).status, 200);
+    assert.deepEqual(status(await Promise.all([request(target + '/restore', 'admin', 'POST'),
+      request(target + '/restore', 'super', 'POST')])), [200,409]);
+    const row = async () => (await pool.query("SELECT * FROM jobhistory WHERE empno='E-010' AND jobcode='J012' AND effdate=$1", [date])).rows[0];
+    const restored = await row();
+    assert.equal(restored.salary, '99999999.99');
+    assert.equal(restored.is_deleted, false);
+    const audit = async () => (await pool.query(`SELECT action,old_values,new_values FROM audit_log
+      WHERE table_name='jobhistory' AND record_key=$1 ORDER BY audit_id`, ['E-010|J012|' + date])).rows;
+    const before = await audit();
+    assert.deepEqual(before.map(({ action }) => action), ['ADD','DELETE','RESTORE']);
+    assert.equal(before[2].old_values.is_deleted, true);
+    assert.equal(before[2].new_values.is_deleted, false);
+    await pool.query(`CREATE FUNCTION public.jobhistory_test_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.table_name='jobhistory' THEN RAISE EXCEPTION 'fixture audit failure'; END IF;
+        RETURN NEW;
+      END $$; CREATE TRIGGER jobhistory_test_audit_failure BEFORE INSERT ON public.audit_log
+      FOR EACH ROW EXECUTE FUNCTION public.jobhistory_test_audit()`);
+    try {
+      const rejected = await request(target, 'admin', 'PUT', { deptCode: 'D12', salary: '11' });
+      assert.equal(rejected.status, 503);
+      assert.doesNotMatch(await rejected.text(), /fixture|trigger|99999999/);
+      assert.deepEqual(await row(), restored);
+      assert.deepEqual(await audit(), before);
+    } finally {
+      await pool.query('DROP TRIGGER jobhistory_test_audit_failure ON public.audit_log; DROP FUNCTION public.jobhistory_test_audit()');
+    }
+    assert.deepEqual((await pool.query("SELECT * FROM employee WHERE empno='E-010'")).rows[0], original);
+    assert.deepEqual((await pool.query("SELECT * FROM jobhistory WHERE empno='E-010' AND effdate='2022-01-01'")).rows[0], prior);
+  });
+
+  await t.test('Job History rechecks a changing lookup row under lock', async () => {
+    await pool.query("INSERT INTO public.job(jobcode,jobdesc) VALUES ('J013','Concurrent fixture')");
+    const blocker = await pool.connect();
+    let write;
+    try {
+      await blocker.query('BEGIN');
+      const { rows: [{ pid }] } = await blocker.query('SELECT pg_backend_pid() AS pid');
+      await blocker.query("UPDATE public.job SET is_deleted=true WHERE jobcode='J013'");
+      write = request(endpoint + '/E-010/history', 'admin', 'POST', {
+        jobCode: 'J013', deptCode: 'D10', effDate: '2025-06-01', salary: '1.00',
+      });
+      let waited = false;
+      for (let attempt = 0; attempt < 60 && !waited; attempt++) {
+        const activity = await pool.query('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid]);
+        waited = activity.rowCount > 0;
+        if (!waited) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(waited, true);
+      await blocker.query('COMMIT');
+      assert.equal((await write).status, 409);
+      assert.equal((await pool.query("SELECT 1 FROM jobhistory WHERE empno='E-010' AND jobcode='J013'")).rowCount, 0);
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+      await write;
+    }
+  });
+
+  await t.test('Employee Profile filters fields independently of the authorized timeline', async () => {
+    const profile = endpoint + '/E-010';
+    const page = '/workspace/human_resources/employees/E-010';
+    await pool.query('UPDATE app_user SET blocked=false WHERE user_id=$1', [ids.user]);
+    await setRight('user', 'jobhistory.view', false);
+    const login = await request('/api/v1/auth/login', undefined, 'POST', {
+      email: 'user@employee-test.example.test', password,
+    });
+    assert.equal(login.status, 200);
+    cookies.user = login.headers.getSetCookie()[0].split(';')[0];
+    assert.equal((await request(profile)).status, 401);
+    assert.equal((await request(profile, 'none')).status, 403);
+    assert.equal((await request(page, 'none')).status, 403);
+
+    const userProfile = await request(profile, 'user');
+    assert.equal(userProfile.status, 200);
+    assert.equal(userProfile.headers.get('cache-control'), 'no-store');
+    const publicData = await userProfile.json();
+    assert.equal(publicData.canViewHistory, false);
+    assert.deepEqual(Object.keys(publicData.employee).sort(), ['empNo','firstName','gender','hireDate','lastName','sepDate']);
+    assert.equal(publicData.employee.sepDate, '2025-01-01');
+    assert.equal((await request(profile + '/history', 'user')).status, 403);
+    assert.equal((await request(page + '/history', 'user')).status, 403);
+    for (const who of ['admin', 'super']) {
+      const { employee } = await (await request(profile, who)).json();
+      assert.equal(employee.empNo, 'E-010');
+      assert.equal(employee.birthDate, '1990-02-03');
+      assert.equal(employee.status, 'active');
+      assert.match(employee.stamp, /^RESTORED /);
+      assert.equal((await request(endpoint + '/E-002', who)).status, 200);
+      assert.equal((await request('/workspace/human_resources/employees/E-002', who)).status, 200);
+    }
+    for (const number of ['E-999','E-002']) {
+      assert.equal((await request(endpoint + '/' + number, 'user')).status, 404);
+      assert.equal((await request('/workspace/human_resources/employees/' + number, 'user')).status, 404);
+    }
+    assert.equal((await request(endpoint + '/E%2F', 'admin')).status, 400);
+    assert.equal((await request('/workspace/human_resources/employees/E%2F', 'admin')).status, 400);
+    const html = await request(page, 'admin');
+    assert.equal(html.status, 200);
+    assert.equal(html.headers.get('cache-control'), 'no-store');
+    assert.match(await html.text(), /id="employeeProfile"/);
+    const shell = await request(page, 'user');
+    assert.doesNotMatch(await shell.text(), /1990-02-03|12345\.67|99999999\.99/);
+
+    await setRight('user', 'jobhistory.view', true);
+    const { history } = await (await request(profile + '/history', 'user')).json();
+    assert.deepEqual(history.map(({ effDate }) => effDate), ['2100-05-01','2024-04-03','2022-01-01']);
+    assert.equal(history.length, new Set(history.map(({ effDate, jobCode }) => `${effDate}|${jobCode}`)).size);
+    const { jobCode, jobDescription, deptCode, departmentName } = history[1];
+    assert.deepEqual({ jobCode, jobDescription, deptCode, departmentName },
+      { jobCode: 'J010', jobDescription: 'Fixture job', deptCode: 'D12', departmentName: 'Active dept' });
+    const empty = await (await request(endpoint + '/E-003/history', 'user')).json();
+    assert.deepEqual(empty.history, []);
+    const other = await (await request(endpoint + '/E-012/history', 'user')).json();
+    assert.deepEqual(other.history.map(({ effDate }) => effDate), ['2100-05-01']);
+    await setRight('user', 'jobhistory.view', false);
+    assert.deepEqual(await (await request(profile, 'user')).json(), publicData);
+    const denied = await request(profile + '/history', 'user');
+    assert.equal(denied.status, 403);
+    assert.doesNotMatch(await denied.text(), /12345\.67|99999999\.99/);
+  });
 });

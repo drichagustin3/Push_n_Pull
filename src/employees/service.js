@@ -1,8 +1,11 @@
+const { AuthError } = require('../auth/service');
+
 const moduleCode = 'human_resources';
 const adminRoles = ['admin', 'superadmin'];
 const canSeeMetadata = (access) => adminRoles.includes(access.user.role);
 const employeeColumns = 'empno, lastname, firstname, gender, hiredate::text, sepdate::text';
 const employeeMetadata = ', birthdate::text, is_deleted, stamp';
+const employeeNotFound = () => new AuthError(404, 'employee_not_found', 'Employee not found.');
 
 function serializeEmployee(row, metadata) {
   const employee = {
@@ -10,6 +13,14 @@ function serializeEmployee(row, metadata) {
     hireDate: row.hiredate, sepDate: row.sepdate,
   };
   return metadata ? { ...employee, birthDate: row.birthdate, status: row.is_deleted ? 'inactive' : 'active', stamp: row.stamp } : employee;
+}
+
+async function readEmployeeProfile(pool, access, empNo) {
+  const metadata = canSeeMetadata(access);
+  const { rows: [row] } = await pool.query(`SELECT ${employeeColumns}${metadata ? employeeMetadata : ''}
+    FROM public.employee WHERE empno=$1 ${metadata ? '' : 'AND NOT is_deleted'}`, [empNo]);
+  if (!row) throw employeeNotFound();
+  return { employee: serializeEmployee(row, metadata), canViewHistory: access.rights.has('jobhistory.view') };
 }
 
 async function listEmployees(pool, access, { search, status }) {
@@ -33,9 +44,11 @@ async function listEmployees(pool, access, { search, status }) {
     employees: rows[0].employees.map((row) => serializeEmployee(row, metadata)),
     filter: { search, status: metadata ? status : 'active' },
     capabilities: { metadata, add: access.rights.has('emp.add'), edit: access.rights.has('emp.edit'),
-      delete: access.rights.has('emp.delete'), restore: metadata && access.rights.has('emp.delete') },
+      delete: access.rights.has('emp.delete'), restore: metadata && access.rights.has('emp.delete'),
+      history: access.rights.has('jobhistory.view') },
     ...(metadata ? { counts: rows[0].counts } : {}),
   };
 }
 
-module.exports = { moduleCode, adminRoles, canSeeMetadata, employeeColumns, employeeMetadata, serializeEmployee, listEmployees };
+module.exports = { moduleCode, adminRoles, canSeeMetadata, employeeColumns, employeeMetadata, employeeNotFound,
+  serializeEmployee, listEmployees, readEmployeeProfile };

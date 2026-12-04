@@ -34,7 +34,7 @@ function checkStamp(stamp, action, actor) {
   }
 }
 
-async function withHrWrite(pool, auth, { relation, right, privileged = false }, operation) {
+async function withHrAccess(pool, auth, { right, privileged = false }, operation) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -44,9 +44,8 @@ async function withHrWrite(pool, auth, { relation, right, privileged = false }, 
     const actor = await client.query('SELECT 1 FROM public.app_user WHERE user_id=$1 FOR SHARE', [auth.user.user_id]);
     if (!actor.rowCount) throw unauthenticated();
     const access = await loadAccess(client, auth);
-    if (!access.modules.has(moduleCode) || (privileged && !canSeeMetadata(access)) || !access.rights.has(right)) throw forbidden();
-    await verifyHrAudit(client, relation);
-    await client.query("SELECT set_config('app.username',$1,true)", [access.user.email]);
+    if (!access.modules.has(moduleCode) || (privileged && !canSeeMetadata(access))
+        || (right && !access.rights.has(right))) throw forbidden();
     const result = await operation(client, access);
     await client.query('COMMIT');
     return result;
@@ -58,4 +57,12 @@ async function withHrWrite(pool, auth, { relation, right, privileged = false }, 
   }
 }
 
-module.exports = { withHrWrite, checkStamp, schemaUnavailable };
+function withHrWrite(pool, auth, { relation, right, privileged }, operation) {
+  return withHrAccess(pool, auth, { right, privileged }, async (client, access) => {
+    await verifyHrAudit(client, relation);
+    await client.query("SELECT set_config('app.username',$1,true)", [access.user.email]);
+    return operation(client, access);
+  });
+}
+
+module.exports = { withHrAccess, withHrWrite, checkStamp, schemaUnavailable };

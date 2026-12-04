@@ -2,6 +2,14 @@
 
 GitHub records Issue #122 as closed and verification PR #153 as merged to main at e2473dc. The seed and catalogue verification shipped in #153. The issue's end-to-end acceptance remains partial. This follow-up records new local evidence and does not change the seed, test tooling, application, or migrations.
 
+## Evidence status on 4 December 2026
+
+The results below describe the historical Product and HR rehearsal at a13d874. The Product and HR integration PRs #172–#176 subsequently merged into main. Their repository status is separate from the hosted migration ledger and effective grants.
+
+At main 9c6867b, Sales Header #190 and Sales Details #191 are integrated. Payments #192 was reverted by #200. Reports Part 1 #193 and the stacked Reports Part 2 #194 have scoped local evidence. The exact #193 candidate fbd3ed5 passed 179 default tests with 24 skips and 87 opt-in PostgreSQL regressions. The simulated Part 2 stack passed seven analytics tests. The 22/36 table below is the historical count from the earlier rehearsal. The later 36/36 evidence covers individual local API rights across the Sprint 4 rehearsal candidates and fixtures. It does not establish coverage on current main or hosted acceptance.
+
+Hosted release remains pending. Verify client-role denial on the HR views, the migration ledger and the actual runtime role before deployment.
+
 ## Candidate checkout
 
 The disposable integration started from origin/main b212885. The following review candidates all target main directly.
