@@ -1,7 +1,9 @@
 const { Router } = require('express');
 const { createAuthorization } = require('../rbac/middleware');
 const { AuthError } = require('../auth/service');
-const { CustomerValidationError } = require('./validation');
+const { forbidden } = require('../rbac/service');
+const { CustomerValidationError, customerNumber } = require('./validation');
+const { customerBalance } = require('../sales/balances');
 const { customerList, customerCreate, customerEdit, customerState } = require('./controller');
 const { CustomerWriteError } = require('./mutations');
 function customersRouter(pool, config, sessions) {
@@ -9,6 +11,11 @@ function customersRouter(pool, config, sessions) {
   const access = createAuthorization(pool, config);
   router.use('/api/customers', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, sessions);
   router.get('/api/customers', access.requireModuleAccess('customer'), customerList(pool));
+  router.get('/api/customers/:custNo/balance', access.requireRight('saledetail.view'), async (req, res) => {
+    if (!req.access.modules.has('customer') || !req.access.modules.has('sales')) throw forbidden();
+    if (Object.keys(req.query).length) throw new CustomerValidationError('Customer balance does not accept query filters.');
+    res.json(await customerBalance(pool, req.access, customerNumber(req.params.custNo)));
+  });
   const writeGuard = (req, res, next) => {
     if (req.get('origin') !== config.origin) return res.status(403).json({ error: 'invalid_origin', message: 'Request origin is not allowed.' });
     if (config.secure && !req.secure) return res.status(400).json({ error: 'https_required', message: 'A secure HTTPS connection is required.' });

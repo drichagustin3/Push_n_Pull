@@ -8,7 +8,10 @@ const historicalPrice = (salesDate) => `
 `;
 
 const activeTotal = (unitPrice = 'price.unitprice') => `
-  CASE WHEN count(*) FILTER (WHERE d.quantity IS NULL OR ${unitPrice} IS NULL) > 0 THEN NULL
+  CASE WHEN count(*) FILTER (
+    WHERE d.quantity IS NULL OR d.quantity < 0 OR d.quantity = 'NaN'::numeric
+       OR ${unitPrice} IS NULL OR ${unitPrice} <= 0 OR ${unitPrice} = 'NaN'::numeric
+  ) > 0 THEN NULL
        ELSE round(coalesce(sum(d.quantity * ${unitPrice}), 0), 2)::text END
 `;
 

@@ -6,6 +6,7 @@ const { listSales, createSale, customerLookup, employeeLookup } = require('./ser
 const { readDetails, writeDetail } = require('./details');
 const { ProductValidationError, validateProductCode } = require('../products/validation');
 const { paymentHistory } = require('../payments/service');
+const { transactionBalance } = require('./balances');
 
 function validateDetail(body, action) {
   const keys = action === 'add' ? ['prodCode', 'quantity'] : ['quantity'];
@@ -62,6 +63,10 @@ function salesRouter(pool, config, sessions) {
   router.get('/:transNo/payments', access.requireRight('saledetail.view'), async (req, res) => {
     if (Object.keys(req.query).length) throw new AuthError(400, 'validation_error', 'Payment history does not accept query filters.');
     res.json(await paymentHistory(pool, req.access, transactionNumber(req.params.transNo)));
+  });
+  router.get('/:transNo/balance', access.requireRight('saledetail.view'), async (req, res) => {
+    if (Object.keys(req.query).length) throw new AuthError(400, 'validation_error', 'Transaction balance does not accept query filters.');
+    res.json(await transactionBalance(pool, req.access, transactionNumber(req.params.transNo)));
   });
   router.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
