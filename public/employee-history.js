@@ -15,6 +15,8 @@
   const form = document.getElementById('historyForm');
   const error = document.getElementById('employeeError');
   let generation = 0, editing, options, saving = false;
+  const RA10173_HISTORY_NOTICE =
+    'RA 10173 (Data Privacy Act of 2012): Viewing job history and salary records requires jobhistory.view permission.';
 
   function node(tag, value) {
     const element = document.createElement(tag);
@@ -83,10 +85,12 @@
 
   function render(data) {
     const { history, capabilities } = data;
+    const canViewSalary = capabilities.view !== false && capabilities.salary !== false;
     options = data.options;
     add.hidden = !capabilities.add;
     const columns = [['effDate','Effective date'],['jobCode','Job code'],['jobDescription','Job title'],
-      ['deptCode','Department code'],['departmentName','Department name'],['salary','Salary']];
+      ['deptCode','Department code'],['departmentName','Department name']];
+    if (canViewSalary) columns.push(['salary','Salary']);
     if (capabilities.metadata) columns.push(['status','Status'],['stamp','Stamp']);
     const actions = capabilities.edit || capabilities.delete || capabilities.restore;
     const heading = document.createElement('tr');
@@ -95,7 +99,8 @@
       th.scope = 'col';
       heading.append(th);
     }
-    head.append(heading);
+    head.replaceChildren(heading);
+    body.replaceChildren();
     for (const entry of history) {
       const row = document.createElement('tr');
       const inactive = entry.status === 'inactive';
@@ -144,7 +149,7 @@
       if (version !== generation) return;
       renderProfile(employee);
       if (!canViewHistory) {
-        feedback.textContent = 'Job History access is unavailable.';
+        feedback.textContent = RA10173_HISTORY_NOTICE;
         return;
       }
       const response = await fetch(endpoint, request);
@@ -155,7 +160,7 @@
           discard();
           profileFeedback.textContent = 'Employee not found.';
         } else {
-          feedback.textContent = response.status === 403 ? 'Job History access is unavailable.' : 'Job History could not be loaded.';
+          feedback.textContent = response.status === 403 ? RA10173_HISTORY_NOTICE : 'Job History could not be loaded.';
         }
         return;
       }
@@ -179,7 +184,7 @@
       });
       if (response.status === 401) return window.location.assign('/login?terminated=1');
       if (response.ok || response.status === 403) {
-        notice.textContent = response.ok ? 'Job History updated.' : 'Job History access has changed.';
+        notice.textContent = response.ok ? 'Job History updated.' : RA10173_HISTORY_NOTICE;
         return void load();
       }
       const data = await response.json();

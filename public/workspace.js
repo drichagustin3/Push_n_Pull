@@ -5,46 +5,57 @@
   const metrics = document.getElementById('workspaceMetrics');
   const logout = document.getElementById('workspaceLogout');
   let generation = 0;
-  const notify = (text) => { status.textContent = text; };
+
+  function notify(message) {
+    status.textContent = message;
+  }
   async function read(url) {
-    const response = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
-    const data = await response.json();
-    if ([401, 403].includes(response.status) && ['unauthenticated', 'account_blocked', 'account_pending', 'account_inactive'].includes(data.error)) window.location.assign('/login?terminated=1');
-    if (!response.ok) throw new Error(data.message || 'Workspace access is unavailable.');
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.message || 'Unable to load workspace.'), { status: response.status, payload: data });
     return data;
   }
   function link(item) {
     const anchor = document.createElement('a'); anchor.href = item.href; anchor.textContent = item.label;
-    if (window.location.pathname === item.href) anchor.setAttribute('aria-current', 'page');
+    if (window.location.pathname === item.href || window.location.pathname.startsWith(item.href + '/')) anchor.setAttribute('aria-current', 'page');
     return anchor;
   }
   async function refresh() {
     const version = ++generation;
-    notify('Loading workspace…'); nav.replaceChildren(); tiles?.replaceChildren(); metrics?.replaceChildren();
+    notify('Loading workspace...'); nav.replaceChildren(); tiles?.replaceChildren(); metrics?.replaceChildren();
     document.getElementById('workspaceName').textContent = ''; document.getElementById('workspaceRole').textContent = '';
     try {
       const data = await read('/api/navigation'); if (version !== generation) return;
-      window.hopePermissions?.sync(data);
-      document.getElementById('workspaceName').textContent = data.user.name || data.user.username;
-      document.getElementById('workspaceRole').textContent = data.user.role;
+      if (data.user) {
+        document.getElementById('workspaceName').textContent = data.user.name || data.user.username || '';
+        document.getElementById('workspaceRole').textContent = data.user.role || '';
+      }
       nav.append(link({ href: '/workspace', label: 'Main page' }));
       for (const item of data.items) { nav.append(link(item)); tiles?.append(link(item)); }
       notify(data.restricted ? 'No modules are assigned. Contact an administrator for access.' : 'Your authorized workspace is ready.');
-      if (window.location.pathname.startsWith('/workspace/') && !data.items.some((item) => item.href === window.location.pathname)) notify('Access to this section is no longer available.');
+      const allowedPath = window.location.pathname === '/workspace'
+        || data.items.some((item) => window.location.pathname === item.href || window.location.pathname.startsWith(item.href + '/'));
+      if (window.location.pathname.startsWith('/workspace/') && !allowedPath) notify('Access to this section is no longer available.');
       if (metrics) {
         try {
           const result = await read('/api/dashboard/metrics'); if (version !== generation) return;
-          const labels = { customers: 'Active Customers', products: 'Active Products', sales: 'Active Sales', revenue: 'Gross Revenue' };
-          for (const [key, value] of Object.entries(result.metrics)) {
-            const card = document.createElement('article'); card.className = 'ws-kpi';
-            const label = document.createElement('h2'); label.textContent = labels[key];
-            const amount = document.createElement('strong'); amount.textContent = key === 'revenue' ? `₱${value}` : new Intl.NumberFormat().format(BigInt(value));
-            card.append(label, amount); metrics.append(card);
+          for (const [key, value] of Object.entries(result.metrics || {})) {
+            const card = document.createElement('article');
+            const label = document.createElement('h3'); label.textContent = key;
+            const figure = document.createElement('p'); figure.textContent = typeof value === 'string' && /^-?\d+$/.test(value) ? new Intl.NumberFormat().format(BigInt(value)) : String(value);
+            card.append(label, figure); metrics.append(card);
           }
-          if (!Object.keys(result.metrics).length) { const empty = document.createElement('p'); empty.textContent = 'No dashboard metrics are available for your assigned modules.'; metrics.append(empty); }
-        } catch (error) { if (version === generation) { const text = document.createElement('p'); text.textContent = error instanceof TypeError ? 'Metrics could not be loaded. Try refreshing.' : error.message; metrics.append(text); } }
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) { window.location.assign('/login?terminated=1'); return; }
+          const note = document.createElement('p'); note.textContent = error.message; metrics.append(note);
+        }
       }
-    } catch (error) { if (version === generation) { window.hopePermissions?.sync({ rightCodes: [], user: { role: 'user' } }); nav.replaceChildren(); tiles?.replaceChildren(); notify(error instanceof TypeError ? 'Check your connection and refresh the workspace.' : error.message); } }
+    } catch (error) {
+      if (version !== generation) return;
+      nav.replaceChildren(); tiles?.replaceChildren(); metrics?.replaceChildren();
+      if (error.status === 401 || error.status === 403) { window.location.assign('/login?terminated=1'); return; }
+      notify(error instanceof TypeError ? 'Check your connection and refresh the workspace.' : error.message);
+    }
   }
   logout.addEventListener('click', async () => {
     if (logout.disabled) return; logout.disabled = true;

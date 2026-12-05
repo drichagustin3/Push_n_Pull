@@ -1,3 +1,5 @@
+const { historicalSalePrice } = require('../db/historical-sale-price');
+
 class MetricsDependencyError extends Error {
   constructor(message) { super(message); this.status = 503; this.code = 'metrics_unavailable'; }
 }
@@ -12,10 +14,10 @@ async function readMetrics(pool, access) {
     ...(product ? ['(SELECT count(*)::text FROM product WHERE NOT is_deleted) AS products'] : []),
     ...(sales ? ["(SELECT count(*)::text FROM sales WHERE NOT is_deleted) AS sales",
       `(SELECT round(COALESCE(sum(d.quantity*p.unitprice),0),2)::text FROM sales s JOIN salesdetail d USING(transno)
-        LEFT JOIN LATERAL (SELECT unitprice FROM pricehist h WHERE h.prodcode=d.prodcode AND h.effdate<=s.salesdate AND NOT h.is_deleted ORDER BY h.effdate DESC LIMIT 1) p ON TRUE
+        ${historicalSalePrice}
         WHERE NOT s.is_deleted AND NOT d.is_deleted) AS revenue`,
       `(SELECT count(*)::integer FROM sales s JOIN salesdetail d USING(transno)
-        LEFT JOIN LATERAL (SELECT unitprice FROM pricehist h WHERE h.prodcode=d.prodcode AND h.effdate<=s.salesdate AND NOT h.is_deleted ORDER BY h.effdate DESC LIMIT 1) p ON TRUE
+        ${historicalSalePrice}
         WHERE NOT s.is_deleted AND NOT d.is_deleted AND (p.unitprice IS NULL OR d.quantity IS NULL)) AS missing_prices`] : []),
   ];
   try {

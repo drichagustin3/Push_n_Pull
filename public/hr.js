@@ -17,6 +17,73 @@
     ALL: "all",
   });
 
+  const HR_RIGHTS = Object.freeze({
+    DEPT_VIEW: "department.view",
+    DEPT_ADD: "department.add",
+    DEPT_EDIT: "department.edit",
+    DEPT_DELETE: "department.delete",
+    JOB_VIEW: "job.view",
+    JOB_ADD: "job.add",
+    JOB_EDIT: "job.edit",
+    JOB_DELETE: "job.delete",
+    EMP_VIEW: "employee.view",
+    EMP_ADD: "employee.add",
+    EMP_EDIT: "employee.edit",
+    EMP_DELETE: "employee.delete",
+    HIST_VIEW: "jobhistory.view",
+    HIST_ADD: "jobhistory.add",
+    HIST_EDIT: "jobhistory.edit",
+    HIST_DELETE: "jobhistory.delete",
+  });
+
+  const RA10173_PRIVACY_NOTICE =
+    "RA 10173 (Data Privacy Act of 2012) Restriction: Viewing employee job history and salary data requires the jobhistory.view permission.";
+
+  function parseHrRights(rawRights) {
+    const granted = new Set();
+    if (Array.isArray(rawRights)) {
+      for (const item of rawRights) {
+        if (typeof item === "string" && item.trim()) {
+          granted.add(item.trim().toLowerCase());
+        } else if (item && typeof item === "object") {
+          const code = String(item.code ?? item.right ?? item.name ?? "")
+            .trim()
+            .toLowerCase();
+          if (code && item.allowed !== false && item.granted !== false) {
+            granted.add(code);
+          }
+        }
+      }
+    } else if (rawRights && typeof rawRights === "object") {
+      for (const [code, allowed] of Object.entries(rawRights)) {
+        if (allowed) granted.add(String(code).trim().toLowerCase());
+      }
+    }
+    return granted;
+  }
+
+  function hasHrRight(rightsSet, rightCode) {
+    return Boolean(rightsSet && rightsSet.has(String(rightCode).toLowerCase()));
+  }
+
+  function applyEntityActionGating({ addBtn, canAdd, canEdit, canDelete, container = document }) {
+    if (addBtn) addBtn.hidden = !canAdd;
+    container.querySelectorAll("[data-hr-action='edit']").forEach((el) => {
+      el.hidden = !canEdit;
+    });
+    container.querySelectorAll("[data-hr-action='delete'], [data-hr-action='restore']").forEach((el) => {
+      el.hidden = !canDelete;
+    });
+  }
+
+  function renderPrivacyNotice(targetEl, message = RA10173_PRIVACY_NOTICE) {
+    if (!targetEl) return;
+    targetEl.hidden = false;
+    targetEl.className = "hr-feedback is-error hr-privacy-banner";
+    targetEl.setAttribute("role", "alert");
+    targetEl.textContent = message;
+  }
+
   const ENDPOINTS = Object.freeze({
     employees: "/api/hr/employees",
     jobs: "/api/hr/jobs",
@@ -350,46 +417,53 @@
     throw new Error(fallbackMsg || `Request failed (${status})`);
   }
 
-  function normalizeDepartment(item, idx = 0) {
-    const deptCode = item.deptCode ?? item.code ?? `DEPT-${idx + 1}`;
+function normalizeDepartment(item, idx = 0) {
+    const deptCode = item.deptCode ?? item.deptcode ?? item.code ?? `DEPT-${idx + 1}`;
     return {
       ...item,
       id: item.id ?? deptCode,
       deptCode,
-      deptName: item.deptName ?? item.name ?? "",
-      status: item.status === "inactive" ? "inactive" : "active",
+      deptName: item.deptName ?? item.deptname ?? item.name ?? "",
+      status: String(item.status || "active").toLowerCase() === "inactive" ? "inactive" : "active",
       stamp: item.stamp || item.updatedAt || formatStamp("System"),
     };
   }
 
   function normalizeJob(item, idx = 0) {
-    const jobCode = item.jobCode ?? item.code ?? `JOB-${idx + 1}`;
+    const jobCode = item.jobCode ?? item.jobcode ?? item.code ?? `JOB-${idx + 1}`;
     return {
       ...item,
       id: item.id ?? jobCode,
       jobCode,
-      jobDesc: item.jobDesc ?? item.description ?? item.title ?? "",
-      deptCode: item.deptCode ?? item.departmentCode ?? "",
-      status: item.status === "inactive" ? "inactive" : "active",
+      jobDesc: item.jobDesc ?? item.jobdesc ?? item.description ?? item.title ?? "",
+      deptCode: item.deptCode ?? item.deptcode ?? item.departmentCode ?? "",
+      status: String(item.status || "active").toLowerCase() === "inactive" ? "inactive" : "active",
       stamp: item.stamp || item.updatedAt || formatStamp("System"),
     };
   }
 
   function normalizeEmployee(item, idx = 0) {
-    const empNo = item.empNo ?? item.code ?? `EMP-${String(idx + 1).padStart(3, "0")}`;
-    const sepRaw = item.sepDate ? formatDateDisplay(item.sepDate) : "";
-    const sepDate = sepRaw === "—" ? "" : sepRaw;
-    const isInactive = item.status === "inactive" || Boolean(sepDate);
+    const empNo = item.empNo ?? item.empno ?? item.code ?? `EMP-${String(idx + 1).padStart(3, "0")}`;
+    const rawSep = item.sepDate ?? item.sepdate ?? "";
+    const sepRaw = rawSep ? formatDateDisplay(rawSep) : "";
+    const sepDate = sepRaw === "—" || sepRaw === "â€”" ? "" : sepRaw;
+    const isInactive = String(item.status || "").toLowerCase() === "inactive" || Boolean(sepDate);
 
     return {
       ...item,
       id: item.id ?? empNo,
       empNo,
-      lastName: item.lastName ?? "",
-      firstName: item.firstName ?? "",
-      gender: formatGenderCode(item.gender) === "—" ? "" : formatGenderCode(item.gender),
-      birthDate: item.birthDate ? String(item.birthDate).slice(0, 10) : "",
-      hireDate: item.hireDate ? String(item.hireDate).slice(0, 10) : "",
+      lastName: item.lastName ?? item.lastname ?? "",
+      firstName: item.firstName ?? item.firstname ?? "",
+      gender: formatGenderCode(item.gender) === "—" || formatGenderCode(item.gender) === "â€”"
+        ? ""
+        : formatGenderCode(item.gender),
+      birthDate: (item.birthDate ?? item.birthdate)
+        ? String(item.birthDate ?? item.birthdate).slice(0, 10)
+        : "",
+      hireDate: (item.hireDate ?? item.hiredate)
+        ? String(item.hireDate ?? item.hiredate).slice(0, 10)
+        : "",
       sepDate,
       status: isInactive ? "inactive" : "active",
       stamp: item.stamp || item.updatedAt || formatStamp("System"),
@@ -458,7 +532,9 @@
         throw new Error(`Request failed (${res.status})`);
       }
       const payload = await res.json();
-      const rows = Array.isArray(payload) ? payload : payload.data || payload.items || [];
+      const rows = Array.isArray(payload)
+        ? payload
+        : payload[tabKey] || payload.data || payload.items || payload.records || [];
       return rows.map((item, idx) => normalizer(item, idx));
     } catch (err) {
       if (err?.message?.includes("Access denied") || err?.message?.includes("401")) {
@@ -1377,11 +1453,19 @@
 
   async function apiRequest(method, url, body) {
     try {
+      const headers = {
+        Accept: "application/json",
+        Origin: window.location.origin,
+      };
+      if (body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+
       const res = await fetch(url, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers,
         credentials: "same-origin",
-        body: body ? JSON.stringify(body) : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
       });
 
       if (res.status === 401 || res.status === 403) {
