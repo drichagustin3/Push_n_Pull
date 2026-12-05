@@ -6,6 +6,7 @@ const { createSessionMiddleware } = require('./auth/session');
 const { authRouter } = require('./auth/routes');
 const { resetRouter } = require('./password-reset/routes');
 const { usersRouter } = require('./users/routes');
+const { auditLogRouter } = require('./audit-log/routes');
 const { workspaceRouter } = require('./workspace/routes');
 const { customersRouter } = require('./customers/routes');
 const { productsRouter, productBodyError } = require('./products/routes');
@@ -44,6 +45,7 @@ function createApp({ pool, authConfig, sessionStore, resetConfig, resetOptions, 
     app.locals.closeAuthStore = () => sessions.store.close?.();
     app.use(authRouter(pool, authConfig, sessions.middleware));
     app.use(usersRouter(pool, authConfig, sessions.middleware));
+    app.use('/api/admin/audit-log', auditLogRouter(pool, authConfig, sessions.middleware));
     app.use(customersRouter(pool, authConfig, sessions.middleware));
     app.use(productsRouter(pool, authConfig, sessions.middleware));
     app.use(departmentsRouter(pool, authConfig, sessions.middleware));
