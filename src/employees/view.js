@@ -63,8 +63,7 @@ function employeeProfilePage(empNo) {
         <h2 id="jobTimelineTitle">Job Timeline</h2>
         <button id="historyAdd" class="hr-btn hr-btn-primary" type="button" hidden>Add history entry</button>
       </div>
-      <p>Job History and compensation are private. Access requires the View Job History permission under the ERP data privacy policy.</p>
-      <p id="historyFeedback" class="hr-feedback" role="status" aria-live="polite">Loading Job History...</p>
+      <p id="historyPrivacyNotice">RA 10173 (Data Privacy Act of 2012): Job history and salary records are protected; viewing requires <code>jobhistory.view</code> permission.</p>      <p id="historyFeedback" class="hr-feedback" role="status" aria-live="polite">Loading Job History...</p>
       <p id="historyNotice" class="hr-feedback" role="status" aria-live="polite"></p>
       <div class="hr-table-wrap employee-table"><table id="employeeTable" class="hr-table" hidden aria-label="Job History"><thead></thead><tbody></tbody></table></div>
       </section>
