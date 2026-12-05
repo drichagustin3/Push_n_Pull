@@ -8,7 +8,7 @@ const permissionFlags = access => Object.fromEntries(ACTION_RIGHTS.map(code => [
 const forbidden = () => new AuthError(403, 'forbidden', 'You do not have permission to access this resource.');
 
 async function loadAccess(pool, auth) {
-  const user = (await pool.query(`SELECT u.user_id,u.first_name,u.last_name,u.email,u.role,u.status,u.blocked,u.is_deleted,u.session_version,
+  const user = (await pool.query(`SELECT u.user_id,u.first_name,u.last_name,u.email,u.role,u.status,u.blocked,u.is_deleted,u.session_version,u.empno,
     r.is_deleted AS role_deleted FROM app_user u JOIN role r ON r.role_code=u.role WHERE u.user_id=$1`, [auth.user.user_id])).rows[0];
   if (!user || user.session_version !== auth.version) throw unauthenticated();
   checkAccount(user);
