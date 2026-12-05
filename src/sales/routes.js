@@ -7,6 +7,7 @@ const { readDetails, writeDetail } = require('./details');
 const { ProductValidationError, validateProductCode } = require('../products/validation');
 const { paymentHistory } = require('../payments/service');
 const { transactionBalance } = require('./balances');
+const { writeSaleLifecycle } = require('./lifecycle');
 
 function validateDetail(body, action) {
   const keys = action === 'add' ? ['prodCode', 'quantity'] : ['quantity'];
@@ -68,6 +69,18 @@ function salesRouter(pool, config, sessions) {
     if (Object.keys(req.query).length) throw new AuthError(400, 'validation_error', 'Transaction balance does not accept query filters.');
     res.json(await transactionBalance(pool, req.access, transactionNumber(req.params.transNo)));
   });
+  router.put('/:transNo', access.requireRight('sale.edit'), writeRequest, async (req, res) => {
+    res.json(await writeSaleLifecycle(pool, req.auth, 'edit', transactionNumber(req.params.transNo), validateSale(req.body, true)));
+  });
+  const lifecycleRequest = requireSalesWrite(config, { allowEmpty: true });
+  const saleState = (action) => async (req, res) => {
+    if (req.body !== undefined && (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length)) {
+      throw new AuthError(400, 'validation_error', 'Sale state changes do not accept editable fields.');
+    }
+    res.json(await writeSaleLifecycle(pool, req.auth, action, transactionNumber(req.params.transNo)));
+  };
+  router.delete('/:transNo', access.requireRight('sale.delete'), lifecycleRequest, saleState('delete'));
+  router.post('/:transNo/restore', access.requireRole('admin', 'superadmin'), lifecycleRequest, saleState('restore'));
   router.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     if (error instanceof AuthError || error instanceof ProductValidationError) {
