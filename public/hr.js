@@ -17,6 +17,73 @@
     ALL: "all",
   });
 
+  const HR_RIGHTS = Object.freeze({
+    DEPT_VIEW: "department.view",
+    DEPT_ADD: "department.add",
+    DEPT_EDIT: "department.edit",
+    DEPT_DELETE: "department.delete",
+    JOB_VIEW: "job.view",
+    JOB_ADD: "job.add",
+    JOB_EDIT: "job.edit",
+    JOB_DELETE: "job.delete",
+    EMP_VIEW: "employee.view",
+    EMP_ADD: "employee.add",
+    EMP_EDIT: "employee.edit",
+    EMP_DELETE: "employee.delete",
+    HIST_VIEW: "jobhistory.view",
+    HIST_ADD: "jobhistory.add",
+    HIST_EDIT: "jobhistory.edit",
+    HIST_DELETE: "jobhistory.delete",
+  });
+
+  const RA10173_PRIVACY_NOTICE =
+    "RA 10173 (Data Privacy Act of 2012) Restriction: Viewing employee job history and salary data requires the jobhistory.view permission.";
+
+  function parseHrRights(rawRights) {
+    const granted = new Set();
+    if (Array.isArray(rawRights)) {
+      for (const item of rawRights) {
+        if (typeof item === "string" && item.trim()) {
+          granted.add(item.trim().toLowerCase());
+        } else if (item && typeof item === "object") {
+          const code = String(item.code ?? item.right ?? item.name ?? "")
+            .trim()
+            .toLowerCase();
+          if (code && item.allowed !== false && item.granted !== false) {
+            granted.add(code);
+          }
+        }
+      }
+    } else if (rawRights && typeof rawRights === "object") {
+      for (const [code, allowed] of Object.entries(rawRights)) {
+        if (allowed) granted.add(String(code).trim().toLowerCase());
+      }
+    }
+    return granted;
+  }
+
+  function hasHrRight(rightsSet, rightCode) {
+    return Boolean(rightsSet && rightsSet.has(String(rightCode).toLowerCase()));
+  }
+
+  function applyEntityActionGating({ addBtn, canAdd, canEdit, canDelete, container = document }) {
+    if (addBtn) addBtn.hidden = !canAdd;
+    container.querySelectorAll("[data-hr-action='edit']").forEach((el) => {
+      el.hidden = !canEdit;
+    });
+    container.querySelectorAll("[data-hr-action='delete'], [data-hr-action='restore']").forEach((el) => {
+      el.hidden = !canDelete;
+    });
+  }
+
+  function renderPrivacyNotice(targetEl, message = RA10173_PRIVACY_NOTICE) {
+    if (!targetEl) return;
+    targetEl.hidden = false;
+    targetEl.className = "hr-feedback is-error hr-privacy-banner";
+    targetEl.setAttribute("role", "alert");
+    targetEl.textContent = message;
+  }
+
   const ENDPOINTS = Object.freeze({
     employees: "/api/hr/employees",
     jobs: "/api/hr/jobs",
