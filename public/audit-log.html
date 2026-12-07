@@ -1,0 +1,104 @@
+<section class="erp-audit" aria-labelledby="auditHeading">
+  <header class="erp-audit-header">
+    <div>
+      <h2 id="auditHeading">Audit Log Viewer</h2>
+      <p id="auditStatus" class="erp-audit-status" role="status" aria-live="polite">
+        Superadmin audit trail.
+      </p>
+    </div>
+    <button type="button" id="auditRefreshBtn" class="erp-btn erp-btn-secondary">Refresh Log</button>
+  </header>
+
+  <form id="auditFilterForm" class="erp-audit-filters">
+    <label class="erp-field">
+      <span>User / Actor</span>
+      <input type="text" id="auditActor" name="actor" placeholder="Name or email" />
+    </label>
+
+    <label class="erp-field">
+      <span>Action</span>
+      <select id="auditAction" name="action">
+        <option value="">All Actions</option>
+        <option value="CREATED">CREATED</option>
+        <option value="EDITED">EDITED</option>
+        <option value="DELETED">DELETED</option>
+        <option value="RESTORED">RESTORED</option>
+      </select>
+    </label>
+
+    <label class="erp-field">
+      <span>Module</span>
+      <select id="auditModule" name="module">
+        <option value="">All Modules</option>
+        <option value="users">Users &amp; RBAC</option>
+        <option value="customer">Customer</option>
+        <option value="product">Product</option>
+        <option value="human_resources">Human Resources</option>
+        <option value="sales">Sales</option>
+      </select>
+    </label>
+
+    <label class="erp-field">
+      <span>Table</span>
+      <input type="text" id="auditTableName" name="tableName" placeholder="e.g. app_user, sales" />
+    </label>
+
+    <label class="erp-field">
+      <span>From Date</span>
+      <input type="date" id="auditStartDate" name="startDate" />
+    </label>
+
+    <label class="erp-field">
+      <span>To Date</span>
+      <input type="date" id="auditEndDate" name="endDate" />
+    </label>
+
+    <label class="erp-field">
+      <span>Search</span>
+      <input type="search" id="auditSearch" name="search" placeholder="Entity ID or text…" />
+    </label>
+
+    <div class="erp-filter-submit">
+      <button type="submit" class="erp-btn erp-btn-primary">Filter</button>
+      <button type="button" id="auditClearBtn" class="erp-btn erp-btn-ghost">Clear</button>
+    </div>
+  </form>
+
+  <div class="erp-table-wrap">
+    <table class="erp-audit-table">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>User</th>
+          <th>Action</th>
+          <th>Entity / Target ID</th>
+          <th>Diff</th>
+        </tr>
+      </thead>
+      <tbody id="auditTableBody">
+        <tr>
+          <td colspan="5" class="erp-empty-cell">Loading audit entries…</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <dialog id="auditDiffDialog" class="erp-diff-dialog" aria-labelledby="auditDiffTitle">
+    <div class="erp-diff-header">
+      <h3 id="auditDiffTitle">Audit Entry JSON Diff</h3>
+      <button type="button" id="auditDiffClose" class="erp-btn erp-btn-secondary">Close</button>
+    </div>
+    <p id="auditDiffMeta" class="erp-diff-meta"></p>
+    <div id="auditDiffChanges" class="erp-diff-changes"></div>
+    <div class="erp-diff-raw-grid">
+      <div>
+        <h4>Before</h4>
+        <pre id="auditBeforeJson" class="erp-json-pre"></pre>
+      </div>
+      <div>
+        <h4>After</h4>
+        <pre id="auditAfterJson" class="erp-json-pre"></pre>
+      </div>
+    </div>
+  </dialog>
+</section>
