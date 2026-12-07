@@ -53,7 +53,7 @@ An **ERP (Enterprise Resource Planning)** system replaces separate spreadsheets 
 | `Shared Role` | 🗄️ `DB Admin` |
 | `Shared Role` | 🔍 `Tester` |
 
-## Local Development Setup
+## Installation / Local Development Setup
 
 ### Prerequisites
 
