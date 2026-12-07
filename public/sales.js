@@ -470,8 +470,124 @@
     });
   }
 
+  (function attachSalesDetailsAndPayments() {
+    const doc = typeof document !== 'undefined' ? document : null;
+    if (!doc) return;
+
+    let salesDetailsController = null;
+    let paymentsController = null;
+    let currentSelectedSale = null;
+
+    function setDialogOpen(dialog, open) {
+      if (!dialog) return;
+      if (open) {
+        dialog.classList.remove('hidden');
+        if (typeof dialog.showModal === 'function' && !dialog.open) {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      } else {
+        dialog.classList.add('hidden');
+        if (typeof dialog.close === 'function' && dialog.open) {
+          dialog.close();
+        } else {
+          dialog.removeAttribute('open');
+        }
+      }
+    }
+
+    function initControllers() {
+      if (
+        typeof window === 'undefined' ||
+        !window.SalesDetailsModule ||
+        !window.PaymentsModule ||
+        salesDetailsController
+      ) {
+        return;
+      }
+
+      paymentsController = window.PaymentsModule.createPaymentsController({
+        doc,
+        fetchFn: typeof fetch === 'function' ? fetch.bind(window) : null,
+        onBalanceUpdated: ({ total, paid, balance, sale }) => {
+          if (currentSelectedSale && sale) {
+            currentSelectedSale.total = total;
+            currentSelectedSale.paidAmount = paid;
+            currentSelectedSale.balance = balance;
+          }
+        },
+      });
+
+      salesDetailsController = window.SalesDetailsModule.createSalesDetailsController({
+        doc,
+        fetchFn: typeof fetch === 'function' ? fetch.bind(window) : null,
+        onSaleUpdated: (updatedSale) => {
+          if (!currentSelectedSale) return;
+          currentSelectedSale.total = updatedSale.total;
+          if (paymentsController) {
+            paymentsController.loadPaymentsForSale(currentSelectedSale);
+          }
+        },
+      });
+
+      const origOpenDetails = salesDetailsController.openSaleDetails;
+      salesDetailsController.openSaleDetails = async (sale) => {
+        await origOpenDetails(sale);
+        setDialogOpen(doc.getElementById('saleDetailsDialog'), true);
+      };
+      salesDetailsController.closeSaleDetails = () => {
+        setDialogOpen(doc.getElementById('saleDetailsDialog'), false);
+      };
+
+      const origOpenAddLine = salesDetailsController.openAddLineItemModal;
+      salesDetailsController.openAddLineItemModal = async () => {
+        await origOpenAddLine();
+        setDialogOpen(doc.getElementById('addLineItemDialog'), true);
+      };
+      salesDetailsController.closeAddLineItemModal = () => {
+        setDialogOpen(doc.getElementById('addLineItemDialog'), false);
+      };
+
+      const origOpenPayment = paymentsController.openRecordPaymentModal;
+      paymentsController.openRecordPaymentModal = (sale) => {
+        origOpenPayment(sale || currentSelectedSale);
+        setDialogOpen(doc.getElementById('recordPaymentDialog'), true);
+      };
+      paymentsController.closeRecordPaymentModal = () => {
+        setDialogOpen(doc.getElementById('recordPaymentDialog'), false);
+      };
+
+      salesDetailsController.bindEvents();
+      paymentsController.bindEvents();
+    }
+
+    async function openSaleWorkspace(sale) {
+      initControllers();
+      if (!sale) return;
+      currentSelectedSale = { ...sale };
+      if (salesDetailsController) {
+        await salesDetailsController.openSaleDetails(currentSelectedSale);
+      }
+      if (paymentsController) {
+        await paymentsController.loadPaymentsForSale(currentSelectedSale);
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.SalesWorkspace = {
+        initControllers,
+        openSaleWorkspace,
+        getControllers: () => ({ salesDetailsController, paymentsController }),
+      };
+    }
+  })();
+
   async function init() {
     bindEvents();
+    if (typeof window !== 'undefined' && window.SalesWorkspace) {
+      window.SalesWorkspace.initControllers();
+    }
     await detectPermissions();
     await loadSales();
   }

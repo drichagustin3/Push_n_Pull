@@ -222,3 +222,64 @@
   gap: 0.5rem;
   margin-top: 0.25rem;
 }
+.sales-dialog-lg {
+  width: min(100% - 2rem, 54rem);
+}
+
+.sales-detail-section {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+}
+
+.sales-detail-section h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sales-summary-grid,
+.sales-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.65rem;
+}
+
+.sales-balance-card {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 0.45rem;
+}
+
+.sales-balance-card span {
+  font-size: 0.8rem;
+  opacity: 0.78;
+}
+
+.sales-balance-card.is-highlight {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.sales-balance-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.sales-totals-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.65rem;
+  padding-top: 0.35rem;
+  font-size: 1rem;
+}
+
+.sales-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
