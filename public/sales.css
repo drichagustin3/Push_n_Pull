@@ -1,0 +1,224 @@
+.sales-shell {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+
+.sales-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.sales-heading h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.sales-heading p {
+  margin: 0.25rem 0 0;
+  opacity: 0.8;
+}
+
+.sales-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sales-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.sales-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.sales-tab {
+  padding: 0.45rem 0.85rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.sales-tab.is-active {
+  font-weight: 600;
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.sales-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: min(100%, 19rem);
+  font-size: 0.9rem;
+}
+
+.sales-search input {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.sales-status,
+.sales-action-message {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.sales-table-wrap {
+  overflow-x: auto;
+}
+
+.sales-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.sales-table th,
+.sales-table td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.28);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.sales-table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sales-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sales-row-inactive {
+  opacity: 0.62;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.sales-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.sales-btn-primary,
+.sales-btn-secondary,
+.sales-row-btn {
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.4rem;
+  border: 1px solid currentColor;
+  cursor: pointer;
+  font: inherit;
+}
+
+.sales-btn-primary {
+  font-weight: 600;
+}
+
+.sales-btn-secondary,
+.sales-row-btn {
+  background: transparent;
+  color: inherit;
+}
+
+.sales-row-btn {
+  padding: 0.28rem 0.55rem;
+  font-size: 0.84rem;
+}
+
+.sales-dialog {
+  width: min(100% - 2rem, 28rem);
+  padding: 1.25rem;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 0.6rem;
+}
+
+.sales-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.sales-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.sales-dialog-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.sales-icon-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sales-form {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sales-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.sales-field label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.sales-field input,
+.sales-field select {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.sales-field input[readonly] {
+  opacity: 0.78;
+}
+
+.sales-hint {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.sales-form-error {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #dc2626;
+}
+
+.sales-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}

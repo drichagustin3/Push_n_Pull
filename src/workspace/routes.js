@@ -9,6 +9,7 @@ const { productPage } = require('../products/view');
 const { departmentPage } = require('../departments/view');
 const { jobPage } = require('../jobs/view');
 const { employeePage, employeeProfilePage } = require('../employees/view');
+const { salesPage } = require('../sales/view');
 const { employeeNumber } = require('../employees/validation');
 const { readEmployeeProfile } = require('../employees/service');
 
@@ -22,7 +23,7 @@ function workspaceRouter(pool, config, sessions) {
   router.get(['/api/navigation', '/api/me/navigation'], access.requireAccess, (req, res) => res.json(navigation(req.access)));
   router.get('/api/dashboard/metrics', access.requireAccess, async (req, res) => res.json(await readMetrics(pool, req.access)));
   router.get('/workspace', access.requireAccess, (req, res) => res.send(page('Main page', true)));
-  const modulePages = { customer: customerPage, product: productPage, human_resources: departmentPage };
+  const modulePages = { customer: customerPage, product: productPage, human_resources: departmentPage, sales: salesPage };
   for (const [code, label] of Object.entries(MODULES)) {
     router.get('/workspace/' + code, access.requireModuleAccess(code),
       (req, res) => res.send(modulePages[code]?.() ?? page(label)));
