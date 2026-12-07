@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sales — HOPE ERP</title>
+  <title>Sales ? HOPE ERP</title>
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/hr.css">
   <link rel="stylesheet" href="/customers.css">
   <link rel="stylesheet" href="/sales.css">
   <script src="/sales.js" defer></script>
+  <script src="/sales-details.js" defer></script>
+  <script src="/payments.js" defer></script>
 </head>
 <body>
   <main id="salesModule" class="sales-shell" aria-labelledby="salesHeading">
@@ -41,7 +43,7 @@
       </label>
     </section>
 
-    <p id="salesStatus" class="sales-status" role="status" aria-live="polite">Loading sales…</p>
+    <p id="salesStatus" class="sales-status" role="status" aria-live="polite">Loading sales?</p>
     <button id="salesRetry" type="button" class="sales-btn-secondary" hidden>Try again</button>
 
     <div class="sales-table-wrap">
@@ -75,14 +77,14 @@
         <div class="sales-field">
           <label for="saleCustomer">Customer</label>
           <select id="saleCustomer" name="custNo" required>
-            <option value="">Loading customers…</option>
+            <option value="">Loading customers?</option>
           </select>
         </div>
 
         <div class="sales-field">
           <label for="saleEmployee">Employee</label>
           <select id="saleEmployee" name="empNo" required>
-            <option value="">Loading employees…</option>
+            <option value="">Loading employees?</option>
           </select>
         </div>
 
@@ -91,6 +93,147 @@
         <div class="sales-dialog-actions">
           <button id="cancelNewSaleBtn" type="button" class="sales-btn-secondary">Cancel</button>
           <button id="submitNewSaleBtn" type="submit" class="sales-btn-primary">Save Sale</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="saleDetailsDialog" class="sales-dialog sales-dialog-lg" aria-labelledby="saleDetailsTitle">
+      <div class="sales-form">
+        <div class="sales-dialog-header">
+          <div>
+            <h2 id="saleDetailsTitle">Sale Details</h2>
+            <p id="saleDetailsMeta" class="sales-hint"></p>
+          </div>
+          <div class="sales-actions">
+            <button id="openAddLineItemBtn" type="button" class="sales-btn-primary">+ Add Line Item</button>
+            <button id="openRecordPaymentBtn" type="button" class="sales-btn-secondary">+ Record Payment</button>
+            <button id="closeSaleDetailsBtn" type="button" class="sales-icon-btn" aria-label="Close modal">&times;</button>
+          </div>
+        </div>
+
+        <div id="saleHeaderSummary" class="sales-summary-grid"></div>
+
+        <section class="sales-detail-section">
+          <h3>Line Items</h3>
+          <div class="sales-table-wrap">
+            <table id="saleLineItemsTable" class="sales-table">
+              <thead>
+                <tr>
+                  <th>PRODUCT</th>
+                  <th>QTY</th>
+                  <th>UNIT PRICE</th>
+                  <th>LINE TOTAL</th>
+                  <th>ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody id="saleLineItemsBody"></tbody>
+            </table>
+          </div>
+          <div class="sales-totals-bar">
+            <span>Transaction Total:</span>
+            <strong id="saleLiveTotal">$0.00</strong>
+          </div>
+        </section>
+
+        <section class="sales-detail-section">
+          <h3>Payment History</h3>
+          <div id="salePaymentSummary" class="sales-balance-strip"></div>
+          <div class="sales-table-wrap">
+            <table id="salePaymentsTable" class="sales-table">
+              <thead>
+                <tr>
+                  <th>OR NO.</th>
+                  <th>PAY DATE</th>
+                  <th>AMOUNT</th>
+                </tr>
+              </thead>
+              <tbody id="salePaymentsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </dialog>
+
+    <dialog id="addLineItemDialog" class="sales-dialog" aria-labelledby="addLineItemTitle">
+      <form id="addLineItemForm" class="sales-form" novalidate>
+        <div class="sales-dialog-header">
+          <h2 id="addLineItemTitle">Add Line Item</h2>
+          <button id="closeAddLineItemBtn" type="button" class="sales-icon-btn" aria-label="Close modal">&times;</button>
+        </div>
+
+        <div class="sales-field">
+          <label for="lineItemProductSelect">Product</label>
+          <select id="lineItemProductSelect" name="productId" required></select>
+        </div>
+
+        <div class="sales-form-row">
+          <div class="sales-field">
+            <label for="lineItemUnitPrice">Unit Price (Sale Date)</label>
+            <input id="lineItemUnitPrice" name="unitPrice" type="number" step="0.01" min="0" readonly aria-readonly="true">
+          </div>
+          <div class="sales-field">
+            <label for="lineItemQty">Quantity</label>
+            <input id="lineItemQty" name="qty" type="number" step="1" min="1" required>
+          </div>
+        </div>
+
+        <div class="sales-totals-bar">
+          <span>Estimated Line Total:</span>
+          <strong id="lineItemPreviewTotal">$0.00</strong>
+        </div>
+
+        <p id="addLineItemError" class="sales-form-error" role="alert" tabindex="-1"></p>
+
+        <div class="sales-dialog-actions">
+          <button id="cancelAddLineItemBtn" type="button" class="sales-btn-secondary">Cancel</button>
+          <button id="submitAddLineItemBtn" type="submit" class="sales-btn-primary">Save Line Item</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="recordPaymentDialog" class="sales-dialog" aria-labelledby="recordPaymentTitle">
+      <form id="recordPaymentForm" class="sales-form" novalidate>
+        <div class="sales-dialog-header">
+          <h2 id="recordPaymentTitle">+ Record Payment</h2>
+          <button id="closeRecordPaymentBtn" type="button" class="sales-icon-btn" aria-label="Close modal">&times;</button>
+        </div>
+
+        <div class="sales-balance-grid">
+          <div class="sales-balance-card">
+            <span>Total Sale</span>
+            <strong id="paymentModalTotal">$0.00</strong>
+          </div>
+          <div class="sales-balance-card">
+            <span>Paid to Date</span>
+            <strong id="paymentModalPaid">$0.00</strong>
+          </div>
+          <div class="sales-balance-card is-highlight">
+            <span>Remaining Balance</span>
+            <strong id="paymentModalBalance">$0.00</strong>
+          </div>
+        </div>
+
+        <div class="sales-field">
+          <label for="paymentOrNo">OR No.</label>
+          <input id="paymentOrNo" name="ORNo" type="text" required>
+        </div>
+
+        <div class="sales-form-row">
+          <div class="sales-field">
+            <label for="paymentDate">Payment Date</label>
+            <input id="paymentDate" name="payDate" type="date" required>
+          </div>
+          <div class="sales-field">
+            <label for="paymentAmount">Amount</label>
+            <input id="paymentAmount" name="amount" type="number" step="0.01" min="0.01" required>
+          </div>
+        </div>
+
+        <p id="recordPaymentError" class="sales-form-error" role="alert" tabindex="-1"></p>
+
+        <div class="sales-dialog-actions">
+          <button id="cancelRecordPaymentBtn" type="button" class="sales-btn-secondary">Cancel</button>
+          <button id="submitRecordPaymentBtn" type="submit" class="sales-btn-primary">Record Payment</button>
         </div>
       </form>
     </dialog>
