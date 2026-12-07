@@ -1,0 +1,68 @@
+<section class="erp-reports" aria-labelledby="reportsHeading">
+  <header class="erp-reports-header no-print">
+    <div>
+      <h2 id="reportsHeading">Reports Dashboard</h2>
+      <p id="reportsStatus" class="erp-reports-status" role="status" aria-live="polite">
+        Select a permitted report tab and apply filters.
+      </p>
+    </div>
+    <div class="erp-reports-actions">
+      <button type="button" id="reportPrintBtn" class="erp-btn erp-btn-secondary">Print Report</button>
+      <button type="button" id="reportPdfBtn" class="erp-btn erp-btn-primary">Save as PDF</button>
+    </div>
+  </header>
+
+  <nav id="reportTabs" class="erp-report-tabs no-print" role="tablist" aria-label="Available Reports"></nav>
+
+  <form id="reportFilterForm" class="erp-report-filters no-print">
+    <div id="analyticsFilterGroup" class="erp-filter-group" hidden>
+      <label class="erp-field">
+        <span>From Date</span>
+        <input type="date" id="reportFromDate" name="fromDate" />
+      </label>
+      <label class="erp-field">
+        <span>To Date</span>
+        <input type="date" id="reportToDate" name="toDate" />
+      </label>
+      <label class="erp-field">
+        <span>Top N</span>
+        <input type="number" id="reportTopN" name="topN" min="1" max="2147483647" step="1" placeholder="All" />
+      </label>
+    </div>
+
+    <div id="employeeFilterGroup" class="erp-filter-group" hidden>
+      <label class="erp-field">
+        <span>Employee</span>
+        <select id="reportEmployeeSelect" name="empNo">
+          <option value="">Select an employee…</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="erp-filter-submit">
+      <button type="submit" id="reportRunBtn" class="erp-btn erp-btn-primary">Run Report</button>
+      <button type="button" id="reportResetBtn" class="erp-btn erp-btn-ghost">Reset</button>
+    </div>
+  </form>
+
+  <article id="reportSheet" class="erp-report-sheet" aria-live="polite">
+    <div class="erp-report-meta">
+      <div>
+        <h3 id="reportActiveTitle">No Report Selected</h3>
+        <p id="reportMetaInfo" class="erp-report-meta-sub"></p>
+      </div>
+      <p id="reportSummaryMetric" class="erp-report-summary"></p>
+    </div>
+
+    <div class="erp-table-wrap">
+      <table class="erp-report-table">
+        <thead id="reportTableHead"></thead>
+        <tbody id="reportTableBody">
+          <tr>
+            <td class="erp-empty-cell">Choose a report tab to load data.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+</section>
