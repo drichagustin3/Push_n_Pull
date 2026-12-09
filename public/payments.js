@@ -27,8 +27,26 @@
     }
 
     function setHidden(el, hidden) {
-      if (!el || !el.classList) return;
-      el.classList.toggle('hidden', Boolean(hidden));
+      if (!el) return;
+      if (el.classList) el.classList.toggle('hidden', Boolean(hidden));
+      el.hidden = Boolean(hidden);
+    }
+
+    function canRecordPayment() {
+      const perms = global.hopePermissions;
+      if (!perms || typeof perms.hasRight !== 'function') return true;
+      const activeRights = typeof perms.getRights === 'function' ? perms.getRights() : [];
+      if (!activeRights.length) return true;
+      return perms.hasRight('sale.edit') || perms.hasRight('sale_detail.edit') || perms.hasRight('sale.add');
+    }
+
+    function syncPaymentPermissions() {
+      const openBtn = getEl('openRecordPaymentBtn');
+      if (openBtn) {
+        const allowed = canRecordPayment();
+        setHidden(openBtn, !allowed);
+        openBtn.disabled = !allowed;
+      }
     }
 
     function renderPaymentsAndBalance() {
@@ -48,18 +66,34 @@
 
       if (tbody) {
         tbody.innerHTML = '';
-        for (const p of payments) {
-          const orNo = p.ORNo ?? p.orNo ?? p.or_no ?? '';
-          const payDate = p.payDate ?? p.pay_date ?? p.date ?? '';
-          const amount = toNumber(p.amount, 0);
-
+        if (!payments.length) {
           const tr = doc.createElement('tr');
-          tr.innerHTML = `
-            <td>${orNo}</td>
-            <td>${payDate}</td>
-            <td>${formatCurrency(amount)}</td>
-          `;
+          const td = doc.createElement('td');
+          td.colSpan = 3;
+          if (global.HopeUI && typeof global.HopeUI.renderEmptyState === 'function') {
+            global.HopeUI.renderEmptyState(td, {
+              title: 'No payments recorded',
+              message: 'Record an official receipt payment to update the remaining balance.',
+            });
+          } else {
+            td.textContent = 'No payments recorded.';
+          }
+          tr.appendChild(td);
           tbody.appendChild(tr);
+        } else {
+          for (const p of payments) {
+            const orNo = p.ORNo ?? p.orNo ?? p.or_no ?? '';
+            const payDate = p.payDate ?? p.pay_date ?? p.date ?? '';
+            const amount = toNumber(p.amount, 0);
+
+            const tr = doc.createElement('tr');
+            tr.innerHTML = `
+              <td>${orNo}</td>
+              <td>${payDate}</td>
+              <td>${formatCurrency(amount)}</td>
+            `;
+            tbody.appendChild(tr);
+          }
         }
       }
 
@@ -70,6 +104,8 @@
       if (modalTotalEl) modalTotalEl.textContent = formatCurrency(total);
       if (modalPaidEl) modalPaidEl.textContent = formatCurrency(paid);
       if (modalBalanceEl) modalBalanceEl.textContent = formatCurrency(balance);
+
+      syncPaymentPermissions();
 
       if (activeSale) {
         activeSale.paidAmount = paid;
@@ -85,6 +121,11 @@
       activeSale = { ...sale };
       const transNo = activeSale.transNo ?? activeSale.trans_no ?? activeSale.id;
       payments = Array.isArray(sale.payments) ? [...sale.payments] : [];
+
+      const tbody = getEl('salePaymentsBody');
+      if (tbody && global.HopeUI && typeof global.HopeUI.renderSkeleton === 'function') {
+        global.HopeUI.renderSkeleton(tbody, { rows: 2, cols: 3 });
+      }
 
       if (typeof fetchFn === 'function' && transNo) {
         try {
@@ -106,6 +147,10 @@
     }
 
     function openRecordPaymentModal(sale) {
+      if (!canRecordPayment()) {
+        global.HopeUI?.toast?.('You do not have permission to record payments.', { type: 'warning' });
+        return;
+      }
       if (sale) {
         activeSale = { ...sale };
       }
@@ -133,6 +178,11 @@
     async function handleRecordPaymentSubmit(event) {
       if (event && typeof event.preventDefault === 'function') {
         event.preventDefault();
+      }
+
+      if (!canRecordPayment()) {
+        global.HopeUI?.toast?.('You do not have permission to record payments.', { type: 'warning' });
+        return false;
       }
 
       const errorEl = getEl('recordPaymentError');
@@ -189,6 +239,7 @@
             errorEl.textContent = 'Failed to record payment.';
             setHidden(errorEl, false);
           }
+          global.HopeUI?.toast?.('Failed to record payment.', { type: 'error' });
           return false;
         }
         if (res && typeof res.json === 'function') {
@@ -202,6 +253,7 @@
       payments.push(recorded);
       renderPaymentsAndBalance();
       closeRecordPaymentModal();
+      global.HopeUI?.notifyMutation?.('payment', `${ORNo} (${formatCurrency(amount)})`);
       return true;
     }
 
@@ -215,6 +267,11 @@
       if (closeBtn) closeBtn.addEventListener('click', closeRecordPaymentModal);
       if (cancelBtn) cancelBtn.addEventListener('click', closeRecordPaymentModal);
       if (form) form.addEventListener('submit', handleRecordPaymentSubmit);
+
+      if (doc && typeof doc.addEventListener === 'function') {
+        doc.addEventListener('hope:permissions-updated', syncPaymentPermissions);
+      }
+      syncPaymentPermissions();
     }
 
     return {

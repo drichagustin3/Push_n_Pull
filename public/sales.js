@@ -4,77 +4,84 @@
     status: 'active',
     search: '',
     isAdmin: false,
-    canAdd: false,
-    canEdit: false,
-    canDelete: false,
+    canAdd: true,
+    canEdit: true,
+    canDelete: true,
     customers: [],
     employees: [],
     lookupsLoaded: false,
-    loading: false,
   };
 
   const els = {
-    newSaleBtn: document.getElementById('newSaleBtn'),
     tabsWrap: document.getElementById('salesStatusTabs'),
-    tabs: Array.from(document.querySelectorAll('#salesStatusTabs .sales-tab')),
-    searchInput: document.getElementById('salesSearch'),
-    statusText: document.getElementById('salesStatus'),
-    retryBtn: document.getElementById('salesRetry'),
+    tabs: Array.from(document.querySelectorAll('#salesStatusTabs [data-status]')),
+    searchInput: document.getElementById('salesSearchInput'),
+    statusText: document.getElementById('salesStatusText'),
+    actionMsg: document.getElementById('salesActionMsg'),
+    errorBox: document.getElementById('salesErrorBox'),
+    retryBtn: document.getElementById('salesRetryBtn'),
     table: document.getElementById('salesTable'),
-    thead: document.getElementById('salesHead'),
-    tbody: document.getElementById('salesRows'),
-    actionMsg: document.getElementById('salesActionMessage'),
+    thead: document.getElementById('salesThead'),
+    tbody: document.getElementById('salesTbody'),
+    newSaleBtn: document.getElementById('newSaleBtn'),
     dialog: document.getElementById('newSaleDialog'),
-    form: document.getElementById('newSaleForm'),
     closeBtn: document.getElementById('closeNewSaleBtn'),
     cancelBtn: document.getElementById('cancelNewSaleBtn'),
-    submitBtn: document.getElementById('submitNewSaleBtn'),
+    form: document.getElementById('newSaleForm'),
+    formError: document.getElementById('newSaleFormError'),
     transNoInput: document.getElementById('saleTransNo'),
     dateInput: document.getElementById('saleDate'),
     customerSelect: document.getElementById('saleCustomer'),
     employeeSelect: document.getElementById('saleEmployee'),
-    formError: document.getElementById('newSaleError'),
+    submitBtn: document.getElementById('submitNewSaleBtn'),
   };
 
   function todayIso() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return new Date().toISOString().slice(0, 10);
   }
 
-  function predictNextTransNo(rows) {
-    let maxNum = 0;
-    for (const row of rows || []) {
-      const match = /^T-(\d+)$/i.exec(String(row.transNo || '').trim());
-      if (match) {
-        const val = Number.parseInt(match[1], 10);
-        if (Number.isFinite(val) && val > maxNum) maxNum = val;
-      }
-    }
-    return `T-${String(maxNum + 1).padStart(3, '0')}`;
-  }
-
-  function formatCurrency(value) {
-    const num = Number(value ?? 0);
-    if (!Number.isFinite(num)) return '0.00';
-    return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function formatCurrency(amount) {
+    const num = Number(amount);
+    const safe = Number.isFinite(num) ? num : 0;
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+    }).format(safe);
   }
 
   function formatStamp(stamp) {
     if (!stamp) return '—';
-    if (typeof stamp === 'string') return stamp;
-    const parts = [stamp.by, stamp.at].filter(Boolean);
-    return parts.length ? parts.join(' · ') : JSON.stringify(stamp);
+    const d = new Date(stamp);
+    if (Number.isNaN(d.getTime())) return String(stamp);
+    return d.toLocaleString();
+  }
+
+  function predictNextTransNo(rows = []) {
+    let maxNum = 0;
+    let prefix = 'TR-';
+    let padLen = 4;
+
+    for (const r of rows) {
+      const raw = String(r?.transNo || '').trim();
+      const match = raw.match(/^([A-Za-z]+-)?(\d+)$/);
+      if (match) {
+        const n = Number(match[2]);
+        if (Number.isFinite(n) && n >= maxNum) {
+          maxNum = n;
+          if (match[1]) prefix = match[1];
+          padLen = Math.max(match[2].length, prefix === 'T-' ? 3 : 4);
+        }
+      }
+    }
+    return `${prefix}${String(maxNum + 1).padStart(padLen, '0')}`;
   }
 
   async function requestJson(url, options = {}) {
     const response = await fetch(url, {
+      credentials: 'include',
       ...options,
       headers: {
-        Accept: 'application/json',
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        'Content-Type': 'application/json',
         ...(options.headers || {}),
       },
     });
@@ -88,12 +95,45 @@
     return data;
   }
 
+  function applyPermissionState() {
+    const perms = window.hopePermissions;
+    const hasPermsApi = perms && typeof perms.hasRight === 'function';
+    const activeRights = perms && typeof perms.getRights === 'function' ? perms.getRights() : [];
+
+    if (hasPermsApi && activeRights.length) {
+      state.canAdd = perms.hasRight('sale.add') || state.isAdmin;
+      state.canEdit = perms.hasRight('sale.edit') || state.isAdmin;
+      state.canDelete = perms.hasRight('sale.delete') || state.isAdmin;
+    }
+
+    if (els.tabsWrap) {
+      els.tabsWrap.hidden = !state.isAdmin;
+      if (!state.isAdmin) state.status = 'active';
+    }
+    if (els.newSaleBtn) {
+      els.newSaleBtn.hidden = !state.canAdd;
+      els.newSaleBtn.disabled = !state.canAdd;
+    }
+  }
+
   async function detectPermissions() {
     try {
       const nav = await requestJson('/api/navigation');
       const role = String(nav?.user?.role || '').toLowerCase();
       state.isAdmin = role === 'admin' || role === 'superadmin';
-      const rights = Array.isArray(nav?.rights) ? nav.rights : (Array.isArray(nav?.user?.rights) ? nav.user.rights : null);
+      const rights = Array.isArray(nav?.rights)
+        ? nav.rights
+        : Array.isArray(nav?.user?.rights)
+        ? nav.user.rights
+        : null;
+
+      if (window.hopePermissions && typeof window.hopePermissions.sync === 'function') {
+        window.hopePermissions.sync({
+          role: nav?.user?.role,
+          rights: rights || [],
+        });
+      }
+
       if (rights) {
         state.canAdd = rights.includes('sale.add') || state.isAdmin;
         state.canEdit = rights.includes('sale.edit') || state.isAdmin;
@@ -110,17 +150,11 @@
       state.canDelete = true;
     }
 
-    if (els.tabsWrap) {
-      els.tabsWrap.hidden = !state.isAdmin;
-      if (!state.isAdmin) state.status = 'active';
-    }
-    if (els.newSaleBtn) {
-      els.newSaleBtn.hidden = !state.canAdd;
-      els.newSaleBtn.disabled = !state.canAdd;
-    }
+    applyPermissionState();
   }
 
   function renderHead() {
+    if (!els.thead) return;
     const tr = document.createElement('tr');
     const cols = ['TRANS NO', 'SALES DATE', 'CUSTOMER', 'EMPLOYEE', 'TOTAL'];
     if (state.isAdmin) {
@@ -152,6 +186,7 @@
 
   function renderRows() {
     renderHead();
+    if (!els.tbody || !els.table) return;
     const filtered = getFilteredRows();
     els.tbody.replaceChildren();
 
@@ -159,9 +194,21 @@
       const tr = document.createElement('tr');
       const td = document.createElement('td');
       td.colSpan = state.isAdmin ? 8 : 6;
-      td.textContent = state.search.trim()
-        ? 'No matching sales transactions found.'
-        : 'No sales transactions to display.';
+      const isFiltered = Boolean(state.search.trim());
+      if (window.HopeUI && typeof window.HopeUI.renderEmptyState === 'function') {
+        window.HopeUI.renderEmptyState(td, {
+          title: isFiltered ? 'No matching sales found' : 'No sales transactions yet',
+          message: isFiltered
+            ? 'Try clearing your search filter or switching status tabs.'
+            : 'Create a new sale transaction to start recording line items and payments.',
+          actionLabel: !isFiltered && state.canAdd ? '+ New Sale' : '',
+          onAction: !isFiltered && state.canAdd ? () => void openNewSaleModal() : null,
+        });
+      } else {
+        td.textContent = isFiltered
+          ? 'No matching sales transactions found.'
+          : 'No sales transactions to display.';
+      }
       tr.appendChild(td);
       els.tbody.appendChild(tr);
       els.table.hidden = false;
@@ -207,7 +254,11 @@
       detailsBtn.className = 'sales-row-btn';
       detailsBtn.textContent = 'Details';
       detailsBtn.addEventListener('click', () => {
-        window.location.assign(`/workspace/sales/${encodeURIComponent(row.transNo)}`);
+        if (window.SalesWorkspace && typeof window.SalesWorkspace.openSaleWorkspace === 'function') {
+          void window.SalesWorkspace.openSaleWorkspace(row);
+        } else if (row.transNo) {
+          window.location.assign(`/workspace/sales/${encodeURIComponent(row.transNo)}`);
+        }
       });
       actionsWrap.appendChild(detailsBtn);
 
@@ -216,7 +267,9 @@
         editBtn.type = 'button';
         editBtn.className = 'sales-row-btn';
         editBtn.textContent = 'Edit';
-        editBtn.addEventListener('click', () => handleEditSale(row));
+        editBtn.addEventListener('click', () => {
+          if (typeof handleEditSale === 'function') void handleEditSale(row);
+        });
         actionsWrap.appendChild(editBtn);
       }
 
@@ -225,7 +278,7 @@
         deleteBtn.type = 'button';
         deleteBtn.className = 'sales-row-btn';
         deleteBtn.textContent = 'Delete';
-        deleteBtn.addEventListener('click', () => handleDeleteSale(row));
+        deleteBtn.addEventListener('click', () => void handleDeleteSale(row));
         actionsWrap.appendChild(deleteBtn);
       }
 
@@ -234,7 +287,9 @@
         restoreBtn.type = 'button';
         restoreBtn.className = 'sales-row-btn';
         restoreBtn.textContent = 'Restore';
-        restoreBtn.addEventListener('click', () => handleRestoreSale(row));
+        restoreBtn.addEventListener('click', () => {
+          if (typeof handleRestoreSale === 'function') void handleRestoreSale(row);
+        });
         actionsWrap.appendChild(restoreBtn);
       }
 
@@ -247,80 +302,73 @@
     els.table.setAttribute('aria-busy', 'false');
   }
 
+  async function loadSales() {
+    if (els.errorBox) els.errorBox.hidden = true;
+    if (els.statusText) els.statusText.textContent = 'Loading sales...';
+    if (els.table && els.tbody) {
+      els.table.hidden = false;
+      els.table.setAttribute('aria-busy', 'true');
+      if (window.HopeUI && typeof window.HopeUI.renderSkeleton === 'function') {
+        window.HopeUI.renderSkeleton(els.tbody, { rows: 4, cols: state.isAdmin ? 8 : 6 });
+      }
+    }
+
+    try {
+      const query = state.isAdmin && state.status ? `?status=${encodeURIComponent(state.status)}` : '';
+      const data = await requestJson(`/api/sales${query}`);
+      state.rows = Array.isArray(data) ? data : Array.isArray(data?.sales) ? data.sales : [];
+      renderRows();
+      const count = getFilteredRows().length;
+      if (els.statusText) {
+        els.statusText.textContent = `${count} ${count === 1 ? 'sale' : 'sales'} shown.`;
+      }
+    } catch (err) {
+      if (els.table) {
+        els.table.hidden = true;
+        els.table.setAttribute('aria-busy', 'false');
+      }
+      if (els.errorBox) {
+        els.errorBox.textContent = err?.message || 'Unable to load sales transactions.';
+        els.errorBox.hidden = false;
+      }
+      if (els.statusText) els.statusText.textContent = 'Failed to load sales.';
+      window.HopeUI?.toast?.(err?.message || 'Unable to load sales transactions.', { type: 'error' });
+    }
+  }
+
   async function handleDeleteSale(row) {
+    if (!state.canDelete) {
+      window.HopeUI?.toast?.('You do not have permission to delete sales.', { type: 'warning' });
+      return;
+    }
+
+    const confirmed = window.HopeUI && typeof window.HopeUI.confirmDelete === 'function'
+      ? await window.HopeUI.confirmDelete({
+          title: 'Soft-delete sale transaction',
+          message: 'Mark this sale transaction as inactive? Administrators can restore it later.',
+          itemLabel: row?.transNo || 'Sale',
+          confirmText: 'Mark Inactive',
+        })
+      : true;
+
+    if (!confirmed) return;
+
     try {
       await requestJson(`/api/sales/${encodeURIComponent(row.transNo)}`, { method: 'DELETE' });
-      els.actionMsg.textContent = `Sale ${row.transNo} marked as inactive.`;
+      if (els.actionMsg) els.actionMsg.textContent = `Sale ${row.transNo} marked as inactive.`;
+      window.HopeUI?.notifyMutation?.('delete', row.transNo || 'Sale');
       await loadSales();
       document.dispatchEvent(new CustomEvent('sales:changed', { detail: { transNo: row.transNo, action: 'delete' } }));
     } catch (err) {
-      els.actionMsg.textContent = err.message || 'Unable to delete sale.';
-    }
-  }
-
-  async function handleRestoreSale(row) {
-    try {
-      await requestJson(`/api/sales/${encodeURIComponent(row.transNo)}/restore`, { method: 'POST' });
-      els.actionMsg.textContent = `Sale ${row.transNo} restored.`;
-      await loadSales();
-      document.dispatchEvent(new CustomEvent('sales:changed', { detail: { transNo: row.transNo, action: 'restore' } }));
-    } catch (err) {
-      els.actionMsg.textContent = err.message || 'Unable to restore sale.';
-    }
-  }
-
-  async function handleEditSale(row) {
-    const nextDate = window.prompt(`Update sales date for ${row.transNo} (YYYY-MM-DD):`, row.salesDate || '');
-    if (!nextDate) return;
-    try {
-      await requestJson(`/api/sales/${encodeURIComponent(row.transNo)}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          salesDate: nextDate.trim(),
-          custNo: row.custNo,
-          empNo: row.empNo,
-        }),
-      });
-      els.actionMsg.textContent = `Sale ${row.transNo} updated.`;
-      await loadSales();
-      document.dispatchEvent(new CustomEvent('sales:changed', { detail: { transNo: row.transNo, action: 'edit' } }));
-    } catch (err) {
-      els.actionMsg.textContent = err.message || 'Unable to update sale.';
-    }
-  }
-
-  async function loadSales() {
-    if (state.loading) return;
-    state.loading = true;
-    els.retryBtn.hidden = true;
-    els.statusText.textContent = 'Loading sales…';
-    els.table.setAttribute('aria-busy', 'true');
-
-    try {
-      const params = new URLSearchParams({
-        status: state.isAdmin ? state.status : 'active',
-        limit: '100',
-        offset: '0',
-      });
-      const data = await requestJson(`/api/sales?${params.toString()}`);
-      state.rows = Array.isArray(data.sales) ? data.sales : [];
-      renderRows();
-      const count = getFilteredRows().length;
-      els.statusText.textContent = `${count} ${count === 1 ? 'sale' : 'sales'} shown.`;
-    } catch (err) {
-      els.table.hidden = true;
-      els.table.setAttribute('aria-busy', 'false');
-      els.retryBtn.hidden = false;
-      els.statusText.textContent = err.status === 403
-        ? 'You do not have permission to view sales records.'
-        : (err.message || 'Unable to load sales.');
-    } finally {
-      state.loading = false;
+      const msg = err?.message || 'Unable to delete sale.';
+      if (els.actionMsg) els.actionMsg.textContent = msg;
+      window.HopeUI?.toast?.(msg, { type: 'error' });
     }
   }
 
   function populateSelect(selectEl, items, getValue, getLabel, placeholder) {
-    selectEl.replaceChildren();
+    if (!selectEl) return;
+    selectEl.innerHTML = '';
     const optDefault = document.createElement('option');
     optDefault.value = '';
     optDefault.textContent = placeholder;
@@ -360,27 +408,34 @@
   }
 
   async function openNewSaleModal() {
-    els.formError.textContent = '';
-    els.transNoInput.value = predictNextTransNo(state.rows);
-    if (!els.dateInput.value) {
+    if (!state.canAdd) {
+      window.HopeUI?.toast?.('You do not have permission to create sales.', { type: 'warning' });
+      return;
+    }
+    if (els.formError) els.formError.textContent = '';
+    if (els.transNoInput) els.transNoInput.value = predictNextTransNo(state.rows);
+    if (els.dateInput && !els.dateInput.value) {
       els.dateInput.value = todayIso();
     }
 
-    if (typeof els.dialog.showModal === 'function' && !els.dialog.open) {
-      els.dialog.showModal();
-    } else {
-      els.dialog.setAttribute('open', '');
+    if (els.dialog) {
+      if (typeof els.dialog.showModal === 'function' && !els.dialog.open) {
+        els.dialog.showModal();
+      } else {
+        els.dialog.setAttribute('open', '');
+      }
     }
 
     try {
       await ensureLookupsLoaded();
     } catch (err) {
-      els.formError.textContent = err.message || 'Unable to load customers and employees.';
+      if (els.formError) els.formError.textContent = err.message || 'Unable to load customers and employees.';
     }
   }
 
   function closeNewSaleModal() {
-    els.formError.textContent = '';
+    if (els.formError) els.formError.textContent = '';
+    if (!els.dialog) return;
     if (typeof els.dialog.close === 'function' && els.dialog.open) {
       els.dialog.close();
     } else {
@@ -390,29 +445,35 @@
 
   async function handleCreateSale(event) {
     event.preventDefault();
-    els.formError.textContent = '';
+    if (els.formError) els.formError.textContent = '';
 
-    const salesDate = els.dateInput.value.trim();
-    const custNo = els.customerSelect.value.trim();
-    const empNo = els.employeeSelect.value.trim();
+    const salesDate = els.dateInput ? els.dateInput.value.trim() : '';
+    const custNo = els.customerSelect ? els.customerSelect.value.trim() : '';
+    const empNo = els.employeeSelect ? els.employeeSelect.value.trim() : '';
 
     if (!salesDate) {
-      els.formError.textContent = 'Sales date is required.';
-      els.dateInput.focus();
+      if (els.formError) {
+        els.formError.textContent = 'Sales date is required.';
+        els.dateInput?.focus();
+      }
       return;
     }
     if (!custNo) {
-      els.formError.textContent = 'Please select a customer.';
-      els.customerSelect.focus();
+      if (els.formError) {
+        els.formError.textContent = 'Please select a customer.';
+        els.customerSelect?.focus();
+      }
       return;
     }
     if (!empNo) {
-      els.formError.textContent = 'Please select an employee.';
-      els.employeeSelect.focus();
+      if (els.formError) {
+        els.formError.textContent = 'Please select an employee.';
+        els.employeeSelect?.focus();
+      }
       return;
     }
 
-    els.submitBtn.disabled = true;
+    if (els.submitBtn) els.submitBtn.disabled = true;
     try {
       const res = await requestJson('/api/sales', {
         method: 'POST',
@@ -420,16 +481,20 @@
       });
       const createdNo = res?.sale?.transNo || 'New sale';
       closeNewSaleModal();
-      els.form.reset();
-      els.dateInput.value = todayIso();
-      els.actionMsg.textContent = `Sale ${createdNo} created.`;
+      if (els.form) els.form.reset();
+      if (els.dateInput) els.dateInput.value = todayIso();
+      if (els.actionMsg) els.actionMsg.textContent = `Sale ${createdNo} created.`;
+      window.HopeUI?.notifyMutation?.('create', createdNo);
       await loadSales();
       document.dispatchEvent(new CustomEvent('sales:changed', { detail: { sale: res?.sale, action: 'create' } }));
     } catch (err) {
-      els.formError.textContent = err.message || 'Unable to create sale.';
-      els.formError.focus();
+      if (els.formError) {
+        els.formError.textContent = err.message || 'Unable to create sale.';
+        els.formError.focus();
+      }
+      window.HopeUI?.toast?.(err?.message || 'Unable to create sale.', { type: 'error' });
     } finally {
-      els.submitBtn.disabled = false;
+      if (els.submitBtn) els.submitBtn.disabled = false;
     }
   }
 
@@ -448,25 +513,32 @@
       });
     }
 
-    els.searchInput.addEventListener('input', () => {
+    els.searchInput?.addEventListener('input', () => {
       state.search = els.searchInput.value;
       renderRows();
       const count = getFilteredRows().length;
-      els.statusText.textContent = `${count} ${count === 1 ? 'sale' : 'sales'} shown.`;
+      if (els.statusText) {
+        els.statusText.textContent = `${count} ${count === 1 ? 'sale' : 'sales'} shown.`;
+      }
     });
 
-    els.retryBtn.addEventListener('click', () => {
+    els.retryBtn?.addEventListener('click', () => {
       void loadSales();
     });
 
-    els.newSaleBtn.addEventListener('click', () => {
+    els.newSaleBtn?.addEventListener('click', () => {
       void openNewSaleModal();
     });
 
-    els.closeBtn.addEventListener('click', closeNewSaleModal);
-    els.cancelBtn.addEventListener('click', closeNewSaleModal);
-    els.form.addEventListener('submit', (e) => {
+    els.closeBtn?.addEventListener('click', closeNewSaleModal);
+    els.cancelBtn?.addEventListener('click', closeNewSaleModal);
+    els.form?.addEventListener('submit', (e) => {
       void handleCreateSale(e);
+    });
+
+    document.addEventListener('hope:permissions-updated', () => {
+      applyPermissionState();
+      renderRows();
     });
   }
 
