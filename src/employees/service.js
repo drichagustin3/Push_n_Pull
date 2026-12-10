@@ -23,8 +23,24 @@ async function readEmployeeProfile(pool, access, empNo) {
   return { employee: serializeEmployee(row, metadata), canViewHistory: access.rights.has('jobhistory.view') };
 }
 
+async function getNextEmployeeNumber(pool) {
+  const { rows } = await pool.query(`
+    SELECT empno
+    FROM public.employee
+    WHERE empno ~ '^[0-9]+$'
+    ORDER BY empno::bigint DESC, length(empno) DESC
+    LIMIT 1
+  `);
+  if (!rows.length) return '00001';
+  const latest = rows[0].empno;
+  const nextNum = BigInt(latest) + 1n;
+  const width = Math.max(latest.length, 5);
+  return nextNum.toString().padStart(width, '0');
+}
+
 async function listEmployees(pool, access, { search, status }) {
   const metadata = canSeeMetadata(access);
+  const canAdd = access.rights.has('emp.add');
   const patterns = search.split(/\s+/).filter(Boolean).map((term) => '%' + term.replace(/[\\%_]/g, '\\$&') + '%');
   const { rows } = await pool.query(`
     WITH matched AS (
@@ -40,15 +56,17 @@ async function listEmployees(pool, access, { search, status }) {
       ${metadata ? ", jsonb_build_object('active', count(*) FILTER (WHERE NOT is_deleted), 'inactive', count(*) FILTER (WHERE is_deleted), 'all', count(*)) AS counts" : ''}
     FROM matched m
   `, metadata ? [patterns, status] : [patterns]);
+  const nextEmpNo = canAdd ? await getNextEmployeeNumber(pool) : null;
   return {
     employees: rows[0].employees.map((row) => serializeEmployee(row, metadata)),
     filter: { search, status: metadata ? status : 'active' },
-    capabilities: { metadata, add: access.rights.has('emp.add'), edit: access.rights.has('emp.edit'),
+    capabilities: { metadata, add: canAdd, edit: access.rights.has('emp.edit'),
       delete: access.rights.has('emp.delete'), restore: metadata && access.rights.has('emp.delete'),
       history: access.rights.has('jobhistory.view') },
+    ...(canAdd ? { nextEmpNo } : {}),
     ...(metadata ? { counts: rows[0].counts } : {}),
   };
 }
 
 module.exports = { moduleCode, adminRoles, canSeeMetadata, employeeColumns, employeeMetadata, employeeNotFound,
-  serializeEmployee, listEmployees, readEmployeeProfile };
+  serializeEmployee, getNextEmployeeNumber, listEmployees, readEmployeeProfile };
