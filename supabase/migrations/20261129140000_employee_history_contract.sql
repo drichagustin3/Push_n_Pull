@@ -31,7 +31,16 @@ BEGIN
            obj_description(c.oid, 'pg_class') AS description
     FROM pg_class c
     WHERE c.relnamespace='public'::regnamespace AND c.relkind='v'
-      AND c.relname IN ('employee_active','jobhistory_active','v_active_employees','v_active_jobhistory','v_employee_current_assignment');
+      AND c.relname IN (
+        'employee_active',
+        'jobhistory_active',
+        'v_active_employees',
+        'v_active_jobhistory',
+        'v_employee_current_assignment',
+        'v_report_active_employees',
+        'v_report_all_employees',
+        'v_report_employee_job_history'
+      );
 
   FOR v IN SELECT * FROM hr_contract_views LOOP
     IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=v.oid AND attacl IS NOT NULL)

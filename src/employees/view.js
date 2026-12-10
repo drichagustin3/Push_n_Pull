@@ -30,7 +30,7 @@ function employeePage() {
       <dialog id="employeeEditor" class="hr-modal" aria-labelledby="employeeEditorTitle"><form id="employeeForm">
         <div class="hr-modal-header"><h2 id="employeeEditorTitle">Add employee</h2></div>
         <div class="hr-form-grid">
-          <div class="hr-field"><label>Employee number <input name="empNo" required maxlength="5" pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,4}"></label></div>
+          <div class="hr-field"><label>Employee number <input name="empNo" required maxlength="5" pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,4}" placeholder="e.g., 00052"></label></div>
           <div class="hr-field"><label>First name <input name="firstName" required maxlength="15"></label></div>
           <div class="hr-field"><label>Last name <input name="lastName" required maxlength="15"></label></div>
           <div class="hr-field"><label>Gender <select name="gender" required><option value="">Select</option><option>M</option><option>F</option></select></label></div>

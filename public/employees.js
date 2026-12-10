@@ -15,6 +15,7 @@
   const save = document.getElementById('employeeSave');
   let editing = null;
   let saving = false;
+  let nextEmpNo = '';
   const pendingState = new Set();
   let generation = 0;
   let timer;
@@ -27,6 +28,7 @@
 
   function render(data) {
     const { metadata, add: canAdd, edit: canEdit, delete: canDelete, restore: canRestore } = data.capabilities;
+    nextEmpNo = data.nextEmpNo || '';
     statusFilter.hidden = !metadata;
     add.hidden = !canAdd;
     if (dialog.open && !saving && !(editing ? canEdit : canAdd)) clearEditor();
@@ -102,6 +104,7 @@
   }
 
   function clearRows() {
+    nextEmpNo = '';
     head.replaceChildren();
     body.replaceChildren();
     table.hidden = true;
@@ -157,6 +160,7 @@
     for (const field of form.querySelectorAll('[name]')) {
       field.value = employee?.[field.name] ?? '';
     }
+    form.elements.empNo.placeholder = !employee && nextEmpNo ? `e.g., ${nextEmpNo}` : 'e.g., 00052';
     form.elements.empNo.disabled = Boolean(employee);
     form.elements.birthDate.disabled = Boolean(hideBirth);
     form.elements.birthDate.required = !hideBirth;
