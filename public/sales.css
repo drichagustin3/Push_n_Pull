@@ -213,7 +213,7 @@
 .sales-form-error {
   margin: 0;
   font-size: 0.88rem;
-  color: #dc2626;
+  color: var(--btn-danger, #dc2626);
 }
 
 .sales-dialog-actions {

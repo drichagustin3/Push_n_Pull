@@ -13,7 +13,7 @@
 .hope-skeleton-cell {
   height: 2.25rem;
   border-radius: 0.4rem;
-  background: linear-gradient(90deg, #f3eee5 25%, #faf7f2 50%, #f3eee5 75%);
+  background: linear-gradient(90deg, var(--bg-soft, #f3eee5) 25%, var(--bg-card, #faf7f2) 50%, var(--bg-soft, #f3eee5) 75%);
   background-size: 200% 100%;
   animation: hope-shimmer 1.35s ease-in-out infinite;
 }

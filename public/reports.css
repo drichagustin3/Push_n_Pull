@@ -164,7 +164,11 @@
 @media print {
   .no-print,
   .ws-sidebar,
-  .ws-header {
+  .ws-header,
+  .erp-reports-actions,
+  .erp-report-tabs,
+  .erp-report-filters,
+  .erp-reports-status {
     display: none !important;
   }
   .ws-main,
@@ -176,6 +180,12 @@
     box-shadow: none !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+  .erp-table-wrap {
+    overflow: visible !important;
+  }
+  .erp-report-table {
+    font-size: 0.78rem;
   }
   .erp-report-table th,
   .erp-report-table td {
