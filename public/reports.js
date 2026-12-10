@@ -56,6 +56,20 @@
     return REPORT_DEFINITIONS.filter((item) => granted.has(item.right));
   }
 
+  function resolveRightCodes(explicitRightCodes) {
+    if (Array.isArray(explicitRightCodes) && explicitRightCodes.length > 0) {
+      return explicitRightCodes;
+    }
+    const perms = window.hopePermissions;
+    if (perms && typeof perms.getRights === 'function') {
+      const liveRights = perms.getRights();
+      if (Array.isArray(liveRights) && liveRights.length > 0) {
+        return liveRights;
+      }
+    }
+    return Array.isArray(explicitRightCodes) ? explicitRightCodes : [];
+  }
+
   function buildReportRequestUrl(report, { fromDate, toDate, topN, empNo } = {}) {
     if (!report) throw new Error('A report definition is required.');
     if (report.filterMode === 'employee') {
@@ -112,7 +126,8 @@
     if (fromInput && !fromInput.value) fromInput.value = monthStart;
     if (toInput && !toInput.value) toInput.value = today;
 
-    const permitted = getPermittedReports(rightCodes);
+    let currentRightCodes = resolveRightCodes(rightCodes);
+    let permitted = getPermittedReports(currentRightCodes);
     let activeReport = permitted[0] || null;
     let employeesLoaded = false;
 
@@ -120,6 +135,18 @@
       if (!statusEl) return;
       statusEl.textContent = message;
       statusEl.style.color = isError ? '#991b1b' : '';
+    }
+
+    function showLoadingSkeleton(cols = 4) {
+      if (!tbodyEl) return;
+      if (window.HopeUI && typeof window.HopeUI.renderSkeleton === 'function') {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = Math.max(1, cols);
+        window.HopeUI.renderSkeleton(td, { rows: 4, cols });
+        tr.append(td);
+        tbodyEl.replaceChildren(tr);
+      }
     }
 
     function syncFilterVisibility() {
@@ -150,15 +177,30 @@
         }
         employeesLoaded = true;
       } catch (err) {
-        setStatus(err.message || 'Could not load employee list.', true);
+        const msg = err.message || 'Could not load employee list.';
+        setStatus(msg, true);
+        window.HopeUI?.toast?.(msg, { type: 'error' });
       }
     }
 
-    function renderTable(rows) {
+    function renderTable(rows, { emptyTitle = 'No records found', emptyMessage = 'No records match the current selection.' } = {}) {
+      if (!theadEl || !tbodyEl) return;
       theadEl.replaceChildren();
       tbodyEl.replaceChildren();
       if (!Array.isArray(rows) || rows.length === 0) {
-        tbodyEl.innerHTML = '<tr><td class="erp-empty-cell">No records match the current selection.</td></tr>';
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.className = 'erp-empty-cell';
+        if (window.HopeUI && typeof window.HopeUI.renderEmptyState === 'function') {
+          window.HopeUI.renderEmptyState(td, {
+            title: emptyTitle,
+            message: emptyMessage,
+          });
+        } else {
+          td.textContent = emptyMessage;
+        }
+        tr.append(td);
+        tbodyEl.append(tr);
         return;
       }
       const columns = Object.keys(rows[0]);
@@ -185,7 +227,10 @@
     async function runActiveReport() {
       if (!activeReport) {
         setStatus('You do not currently have permissions for any report.', true);
-        renderTable([]);
+        renderTable([], {
+          emptyTitle: 'Reports locked',
+          emptyMessage: 'Your current role does not have permission to view this report.',
+        });
         return;
       }
       try {
@@ -196,29 +241,48 @@
           empNo: empSelect?.value,
         });
         setStatus(`Loading ${activeReport.label}…`);
+        const existingCols = theadEl ? theadEl.querySelectorAll('th').length : 4;
+        showLoadingSkeleton(existingCols || 4);
+
         const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(payload.message || payload.error || 'Failed to load report.');
 
-        titleEl.textContent = payload.reportTitle || activeReport.label;
+        if (titleEl) titleEl.textContent = payload.reportTitle || activeReport.label;
         const metaParts = [];
         if (payload.generatedBy) metaParts.push(`By ${payload.generatedBy}`);
         if (payload.generatedAt) metaParts.push(`Generated ${new Date(payload.generatedAt).toLocaleString()}`);
         metaParts.push(`${payload.recordCount ?? (payload.rows?.length || 0)} record(s)`);
-        metaEl.textContent = metaParts.join(' • ');
-        summaryEl.textContent = payload.grandTotalSales !== undefined ? `Grand Total Sales: ${payload.grandTotalSales}` : '';
+        if (metaEl) metaEl.textContent = metaParts.join(' • ');
+        if (summaryEl) {
+          summaryEl.textContent = payload.grandTotalSales !== undefined ? `Grand Total Sales: ${payload.grandTotalSales}` : '';
+        }
 
-        renderTable(payload.rows || []);
-        setStatus(`${titleEl.textContent} updated.`);
+        renderTable(payload.rows || [], {
+          emptyTitle: `No ${activeReport.label} records`,
+          emptyMessage: 'No records match the current report filters.',
+        });
+        setStatus(`${titleEl ? titleEl.textContent : activeReport.label} updated.`);
       } catch (err) {
-        setStatus(err.message || 'Unable to run report.', true);
+        const msg = err.message || 'Unable to run report.';
+        setStatus(msg, true);
+        renderTable([], {
+          emptyTitle: 'Unable to load report',
+          emptyMessage: msg,
+        });
+        window.HopeUI?.toast?.(msg, { type: 'error' });
       }
     }
 
     function renderTabs() {
+      if (!tabsEl) return;
       tabsEl.replaceChildren();
       if (!permitted.length) {
         setStatus('No report permissions assigned to your account.', true);
+        renderTable([], {
+          emptyTitle: 'No permitted reports',
+          emptyMessage: 'Contact an administrator if you need access to sales, inventory, or HR reports.',
+        });
         return;
       }
       for (const report of permitted) {
@@ -238,13 +302,26 @@
           if (report.filterMode === 'none') {
             void runActiveReport();
           } else {
-            titleEl.textContent = report.label;
-            metaEl.textContent = 'Set filters and click Run Report.';
-            summaryEl.textContent = '';
+            if (titleEl) titleEl.textContent = report.label;
+            if (metaEl) metaEl.textContent = 'Set filters and click Run Report.';
+            if (summaryEl) summaryEl.textContent = '';
             setStatus(`Ready: ${report.label}.`);
           }
         });
         tabsEl.append(btn);
+      }
+    }
+
+    function refreshPermissions(nextCodes) {
+      currentRightCodes = resolveRightCodes(nextCodes ?? rightCodes);
+      permitted = getPermittedReports(currentRightCodes);
+      if (!permitted.some((r) => r.id === activeReport?.id)) {
+        activeReport = permitted[0] || null;
+      }
+      renderTabs();
+      syncFilterVisibility();
+      if (activeReport && activeReport.filterMode === 'none') {
+        void runActiveReport();
       }
     }
 
@@ -271,6 +348,10 @@
       printImpl();
     });
 
+    document.addEventListener('hope:permissions-updated', (event) => {
+      refreshPermissions(event?.detail?.rights);
+    });
+
     renderTabs();
     syncFilterVisibility();
     if (activeReport && activeReport.filterMode === 'none') {
@@ -280,6 +361,7 @@
     return {
       getPermittedReports: () => permitted,
       runActiveReport,
+      refreshPermissions,
     };
   }
 

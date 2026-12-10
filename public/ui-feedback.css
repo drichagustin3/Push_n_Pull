@@ -1,0 +1,197 @@
+.hope-skeleton-wrap {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.75rem 0;
+}
+
+.hope-skeleton-row {
+  display: grid;
+  grid-template-columns: repeat(var(--hope-skel-cols, 4), minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.hope-skeleton-cell {
+  height: 2.25rem;
+  border-radius: 0.4rem;
+  background: linear-gradient(90deg, #f3eee5 25%, #faf7f2 50%, #f3eee5 75%);
+  background-size: 200% 100%;
+  animation: hope-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes hope-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.hope-empty-card {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  padding: 2rem 1.25rem;
+  border: 1px dashed var(--border-default, #ddd5ce);
+  border-radius: 0.65rem;
+  background: var(--bg-subtle, #f3eee5);
+  color: var(--text-primary, #2c1e19);
+}
+
+.hope-empty-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.hope-empty-card p {
+  margin: 0;
+  max-width: 34rem;
+  color: var(--text-secondary, #5c4941);
+  font-size: 0.92rem;
+}
+
+.hope-empty-action {
+  margin-top: 0.35rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--accent-primary, #0f766e);
+  border-radius: 0.4rem;
+  background: var(--accent-primary, #0f766e);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hope-empty-action:hover {
+  background: var(--accent-primary-hover, #115e59);
+}
+
+.hope-toast-region {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 9999;
+  display: grid;
+  gap: 0.5rem;
+  max-width: min(24rem, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.hope-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-default, #ddd5ce);
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #2c1e19);
+  box-shadow: 0 8px 24px rgba(44, 30, 25, 0.12);
+  font-size: 0.9rem;
+  pointer-events: auto;
+}
+
+.hope-toast--success {
+  border-left: 4px solid var(--accent-primary, #0f766e);
+}
+
+.hope-toast--warning {
+  border-left: 4px solid #b45309;
+}
+
+.hope-toast--error {
+  border-left: 4px solid var(--btn-danger, #dc2626);
+  background: var(--error-bg, #fef2f2);
+  color: var(--error-text, #991b1b);
+}
+
+.hope-confirm-dialog {
+  max-width: 28rem;
+  width: calc(100vw - 2rem);
+  padding: 1.25rem;
+  border: 1px solid var(--border-default, #ddd5ce);
+  border-radius: 0.65rem;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #2c1e19);
+  box-shadow: 0 18px 40px rgba(44, 30, 25, 0.2);
+}
+
+.hope-confirm-dialog::backdrop {
+  background: rgba(44, 30, 25, 0.45);
+}
+
+.hope-confirm-dialog h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.15rem;
+}
+
+.hope-confirm-dialog p {
+  margin: 0 0 1rem;
+  color: var(--text-secondary, #5c4941);
+  font-size: 0.92rem;
+}
+
+.hope-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.hope-btn-cancel {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--border-input, #7c7168);
+  border-radius: 0.4rem;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-primary, #2c1e19);
+  font: inherit;
+  cursor: pointer;
+}
+
+.hope-btn-danger {
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--btn-danger, #dc2626);
+  border-radius: 0.4rem;
+  background: var(--btn-danger, #dc2626);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hope-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.hope-badge--created,
+.hope-badge--active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.hope-badge--edited {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.hope-badge--deleted,
+.hope-badge--inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.hope-badge--restored {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+@media print {
+  .hope-toast-region,
+  .hope-confirm-dialog,
+  .hope-skeleton-wrap {
+    display: none !important;
+  }
+}

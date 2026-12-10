@@ -49,12 +49,20 @@ const response = (data, status = 200) => ({ ok: status < 400, status, json: asyn
 
 function mountSales(fetch) {
   const ids = [
-    'newSaleBtn', 'salesStatusTabs', 'salesSearch', 'salesStatus', 'salesRetry',
-    'salesTable', 'salesHead', 'salesRows', 'salesActionMessage', 'newSaleDialog',
-    'newSaleForm', 'closeNewSaleBtn', 'cancelNewSaleBtn', 'submitNewSaleBtn',
-    'saleTransNo', 'saleDate', 'saleCustomer', 'saleEmployee', 'newSaleError',
+    'newSaleBtn', 'salesStatusTabs', 'salesSearchInput', 'salesStatusText', 'salesRetryBtn',
+    'salesErrorBox', 'salesTable', 'salesThead', 'salesTbody', 'salesActionMsg',
+    'newSaleDialog', 'newSaleForm', 'closeNewSaleBtn', 'cancelNewSaleBtn', 'submitNewSaleBtn',
+    'saleTransNo', 'saleDate', 'saleCustomer', 'saleEmployee', 'newSaleFormError',
   ];
   const nodes = Object.fromEntries(ids.map((id) => [id, new Element()]));
+  nodes.salesSearch = nodes.salesSearchInput;
+  nodes.salesStatus = nodes.salesStatusText;
+  nodes.salesRetry = nodes.salesRetryBtn;
+  nodes.salesHead = nodes.salesThead;
+  nodes.salesRows = nodes.salesTbody;
+  nodes.salesActionMessage = nodes.salesActionMsg;
+  nodes.newSaleError = nodes.newSaleFormError;
+
   const tabs = ['active', 'inactive', 'all'].map((status) => {
     const tab = new Element('button');
     tab.dataset.status = status;
@@ -64,6 +72,21 @@ function mountSales(fetch) {
   });
   const docEvents = {};
   const redirects = [];
+
+  const hopePermissions = {
+    getRole: () => 'user',
+    getRights: () => [],
+    hasRight: () => false,
+    isAdminOrAbove: () => false,
+    sync: async () => {},
+  };
+
+  const HopeUI = {
+    renderSkeleton: () => {},
+    renderEmptyState: () => {},
+    toast: () => {},
+    confirm: async () => true,
+  };
 
   vm.runInNewContext(readFileSync(path.resolve(__dirname, '../public/sales.js'), 'utf8'), {
     document: {
@@ -76,7 +99,11 @@ function mountSales(fetch) {
     window: {
       location: { pathname: '/workspace/sales', assign: (url) => redirects.push(url) },
       prompt: () => null,
+      hopePermissions,
+      HopeUI,
     },
+    hopePermissions,
+    HopeUI,
     CustomEvent: class CustomEvent {
       constructor(type, init = {}) { this.type = type; this.detail = init.detail; }
     },
@@ -96,8 +123,7 @@ test('standard user sees active sales and filters by search query', async () => 
   ];
   const ui = mountSales(async (url) => {
     if (url === '/api/navigation') return response({ user: { role: 'user' }, rights: ['sale.add', 'sale.edit', 'sale.delete'] });
-    if (url.startsWith('/api/sales?')) return response({ sales: sampleSales });
-    return response({});
+    if (url.startsWith('/api/sales')) return response({ sales: sampleSales });
   });
   await flush();
   await flush();

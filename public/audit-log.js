@@ -14,6 +14,18 @@
     return String(role || '').toLowerCase() === 'superadmin';
   }
 
+  function resolveRole(explicitRole) {
+    if (explicitRole && String(explicitRole).trim() !== '') {
+      return String(explicitRole).trim();
+    }
+    const perms = window.hopePermissions;
+    if (perms && typeof perms.getRole === 'function') {
+      const liveRole = perms.getRole();
+      if (liveRole) return String(liveRole);
+    }
+    return '';
+  }
+
   function normalizeAction(rawAction) {
     const upper = String(rawAction || '').trim().toUpperCase();
     return ACTION_MAP[upper] || (upper || 'EDITED');
@@ -53,11 +65,6 @@
 
   function mount(container, { role = '', fetchImpl = fetch } = {}) {
     if (!container) return null;
-    if (!isSuperadmin(role)) {
-      container.hidden = true;
-      return null;
-    }
-    container.hidden = false;
 
     const statusEl = container.querySelector('#auditStatus');
     const formEl = container.querySelector('#auditFilterForm');
@@ -71,10 +78,42 @@
     const beforePre = container.querySelector('#auditBeforeJson');
     const afterPre = container.querySelector('#auditAfterJson');
 
+    let currentRole = resolveRole(role);
+    let initialized = false;
+
+    function syncVisibility() {
+      const allowed = isSuperadmin(currentRole);
+      container.hidden = !allowed;
+      return allowed;
+    }
+
+    if (!syncVisibility()) {
+      document.addEventListener('hope:permissions-updated', (event) => {
+        currentRole = resolveRole(event?.detail?.role);
+        if (syncVisibility() && !initialized) {
+          initialized = true;
+          void loadEntries();
+        }
+      });
+      return null;
+    }
+
     function setStatus(msg, isError = false) {
       if (!statusEl) return;
       statusEl.textContent = msg;
       statusEl.style.color = isError ? '#991b1b' : '';
+    }
+
+    function showLoadingSkeleton() {
+      if (!tbodyEl) return;
+      if (window.HopeUI && typeof window.HopeUI.renderSkeleton === 'function') {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        window.HopeUI.renderSkeleton(td, { rows: 4, cols: 5 });
+        tr.append(td);
+        tbodyEl.replaceChildren(tr);
+      }
     }
 
     function readFilters() {
@@ -127,10 +166,24 @@
       }
     }
 
-    function renderEntries(entries) {
+    function renderEntries(entries, { emptyTitle = 'No audit entries found', emptyMessage = 'No audit log entries match these filters.' } = {}) {
+      if (!tbodyEl) return;
       tbodyEl.replaceChildren();
       if (!Array.isArray(entries) || entries.length === 0) {
-        tbodyEl.innerHTML = '<tr><td colspan="5" class="erp-empty-cell">No audit log entries match these filters.</td></tr>';
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'erp-empty-cell';
+        if (window.HopeUI && typeof window.HopeUI.renderEmptyState === 'function') {
+          window.HopeUI.renderEmptyState(td, {
+            title: emptyTitle,
+            message: emptyMessage,
+          });
+        } else {
+          td.textContent = emptyMessage;
+        }
+        tr.append(td);
+        tbodyEl.append(tr);
         return;
       }
 
@@ -171,9 +224,11 @@
     }
 
     async function loadEntries() {
+      if (!syncVisibility()) return;
       try {
         const qs = buildAuditQueryString(readFilters());
         setStatus('Loading audit entries…');
+        showLoadingSkeleton();
         const res = await fetchImpl(`/api/admin/audit-log${qs}`, { headers: { Accept: 'application/json' } });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.message || data.error || 'Unable to load audit log.');
@@ -181,7 +236,13 @@
         renderEntries(rows);
         setStatus(`Showing ${rows.length} audit entry(ies).`);
       } catch (err) {
-        setStatus(err.message || 'Failed to load audit log.', true);
+        const msg = err.message || 'Failed to load audit log.';
+        setStatus(msg, true);
+        renderEntries([], {
+          emptyTitle: 'Unable to load audit log',
+          emptyMessage: msg,
+        });
+        window.HopeUI?.toast?.(msg, { type: 'error' });
       }
     }
 
@@ -204,6 +265,12 @@
       else dialogEl?.removeAttribute('open');
     });
 
+    document.addEventListener('hope:permissions-updated', (event) => {
+      currentRole = resolveRole(event?.detail?.role);
+      syncVisibility();
+    });
+
+    initialized = true;
     void loadEntries();
 
     return {

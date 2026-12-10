@@ -62,8 +62,26 @@
     }
 
     function setHidden(el, hidden) {
-      if (!el || !el.classList) return;
-      el.classList.toggle('hidden', Boolean(hidden));
+      if (!el) return;
+      if (el.classList) el.classList.toggle('hidden', Boolean(hidden));
+      el.hidden = Boolean(hidden);
+    }
+
+    function canDetail(rightCode) {
+      const perms = global.hopePermissions;
+      if (!perms || typeof perms.hasRight !== 'function') return true;
+      const activeRights = typeof perms.getRights === 'function' ? perms.getRights() : [];
+      if (!activeRights.length) return true;
+      return perms.hasRight(rightCode);
+    }
+
+    function syncDetailPermissions() {
+      const openAddBtn = getEl('openAddLineItemBtn');
+      if (openAddBtn) {
+        const allowedAdd = canDetail('sale_detail.add');
+        setHidden(openAddBtn, !allowedAdd);
+        openAddBtn.disabled = !allowedAdd;
+      }
     }
 
     function renderLineItems() {
@@ -77,23 +95,47 @@
 
       if (tbody) {
         tbody.innerHTML = '';
-        for (const item of lineItems) {
-          const qty = toNumber(item.qty ?? item.quantity, 0);
-          const unitPrice = toNumber(item.unitPrice ?? item.unit_price, 0);
-          const lineTotal = computeLineTotal(qty, unitPrice);
-          const productName = item.productName ?? item.product_name ?? item.product ?? item.productId ?? '';
-
+        if (!lineItems.length) {
           const tr = doc.createElement('tr');
-          tr.innerHTML = `
-            <td>${productName}</td>
-            <td>${qty}</td>
-            <td>${formatCurrency(unitPrice)}</td>
-            <td>${formatCurrency(lineTotal)}</td>
-            <td><button type="button" class="btn-link" data-line-id="${item.id ?? ''}">Remove</button></td>
-          `;
+          const td = doc.createElement('td');
+          td.colSpan = 5;
+          if (global.HopeUI && typeof global.HopeUI.renderEmptyState === 'function') {
+            global.HopeUI.renderEmptyState(td, {
+              title: 'No line items yet',
+              message: 'Add products to this sale to calculate the transaction total.',
+              actionLabel: canDetail('sale_detail.add') ? '+ Add Line Item' : '',
+              onAction: canDetail('sale_detail.add') ? () => void openAddLineItemModal() : null,
+            });
+          } else {
+            td.textContent = 'No line items found.';
+          }
+          tr.appendChild(td);
           tbody.appendChild(tr);
+        } else {
+          const canDeleteLine = canDetail('sale_detail.delete');
+          for (const item of lineItems) {
+            const qty = toNumber(item.qty ?? item.quantity, 0);
+            const unitPrice = toNumber(item.unitPrice ?? item.unit_price, 0);
+            const lineTotal = computeLineTotal(qty, unitPrice);
+            const productName = item.productName ?? item.product_name ?? item.product ?? item.productId ?? '';
+
+            const tr = doc.createElement('tr');
+            const actionHtml = canDeleteLine
+              ? `<button type="button" class="btn-link" data-sale-detail-action="delete" data-line-id="${item.id ?? ''}">Remove</button>`
+              : '';
+            tr.innerHTML = `
+              <td>${productName}</td>
+              <td>${qty}</td>
+              <td>${formatCurrency(unitPrice)}</td>
+              <td>${formatCurrency(lineTotal)}</td>
+              <td>${actionHtml}</td>
+            `;
+            tbody.appendChild(tr);
+          }
         }
       }
+
+      syncDetailPermissions();
 
       if (currentSale) {
         currentSale.total = liveTotal;
@@ -133,6 +175,11 @@
         : Array.isArray(sale.details)
         ? [...sale.details]
         : [];
+
+      const tbody = getEl('saleLineItemsBody');
+      if (tbody && global.HopeUI && typeof global.HopeUI.renderSkeleton === 'function') {
+        global.HopeUI.renderSkeleton(tbody, { rows: 3, cols: 5 });
+      }
 
       if (typeof fetchFn === 'function' && transNo) {
         try {
@@ -183,6 +230,11 @@
     }
 
     async function openAddLineItemModal() {
+      if (!canDetail('sale_detail.add')) {
+        global.HopeUI?.toast?.('You do not have permission to add sale line items.', { type: 'warning' });
+        return;
+      }
+
       const selectEl = getEl('lineItemProductSelect');
       const qtyEl = getEl('lineItemQty');
       const errorEl = getEl('addLineItemError');
@@ -221,9 +273,52 @@
       setHidden(getEl('addLineItemModal'), true);
     }
 
+    async function handleRemoveLineItem(index) {
+      if (!canDetail('sale_detail.delete')) {
+        global.HopeUI?.toast?.('You do not have permission to remove sale line items.', { type: 'warning' });
+        return;
+      }
+      const item = lineItems[index];
+      if (!item) return;
+
+      const label = item.productName ?? item.product_name ?? item.productId ?? 'Line item';
+      const confirmed = global.HopeUI && typeof global.HopeUI.confirmDelete === 'function'
+        ? await global.HopeUI.confirmDelete({
+            title: 'Remove line item',
+            message: 'Remove this product line item from the sale transaction?',
+            itemLabel: String(label),
+            confirmText: 'Remove',
+          })
+        : true;
+
+      if (!confirmed) return;
+
+      const transNo = currentSale ? (currentSale.transNo ?? currentSale.trans_no ?? currentSale.id) : '';
+      const lineId = item.id ?? item.detailId ?? item.detail_id;
+
+      if (typeof fetchFn === 'function' && transNo && lineId) {
+        try {
+          await fetchFn(`/api/sales/${encodeURIComponent(transNo)}/details/${encodeURIComponent(lineId)}`, {
+            method: 'DELETE',
+          });
+        } catch (_err) {
+          // Allow optimistic UI update when offline or mocked
+        }
+      }
+
+      lineItems.splice(index, 1);
+      renderLineItems();
+      global.HopeUI?.notifyMutation?.('delete', String(label));
+    }
+
     async function handleAddLineItemSubmit(event) {
       if (event && typeof event.preventDefault === 'function') {
         event.preventDefault();
+      }
+
+      if (!canDetail('sale_detail.add')) {
+        global.HopeUI?.toast?.('You do not have permission to add sale line items.', { type: 'warning' });
+        return false;
       }
 
       const selectEl = getEl('lineItemProductSelect');
@@ -263,9 +358,10 @@
         salesDate,
       };
 
+      const resolvedName = product ? (product.name ?? product.productName ?? product.product_name ?? productId) : productId;
       let createdItem = {
         ...payload,
-        productName: product ? (product.name ?? product.productName ?? product.product_name ?? productId) : productId,
+        productName: resolvedName,
         lineTotal: computeLineTotal(qty, unitPrice),
       };
 
@@ -280,6 +376,7 @@
             errorEl.textContent = 'Failed to save line item.';
             setHidden(errorEl, false);
           }
+          global.HopeUI?.toast?.('Failed to save line item.', { type: 'error' });
           return false;
         }
         if (res && typeof res.json === 'function') {
@@ -293,6 +390,7 @@
       lineItems.push(createdItem);
       renderLineItems();
       closeAddLineItemModal();
+      global.HopeUI?.notifyMutation?.('create', String(resolvedName));
       return true;
     }
 
@@ -304,6 +402,7 @@
       const addForm = getEl('addLineItemForm');
       const selectEl = getEl('lineItemProductSelect');
       const qtyEl = getEl('lineItemQty');
+      const tbody = getEl('saleLineItemsBody');
 
       if (openAddBtn) openAddBtn.addEventListener('click', openAddLineItemModal);
       if (closeDetailsBtn) closeDetailsBtn.addEventListener('click', closeSaleDetails);
@@ -312,6 +411,21 @@
       if (addForm) addForm.addEventListener('submit', handleAddLineItemSubmit);
       if (selectEl) selectEl.addEventListener('change', updateLineItemPriceAndPreview);
       if (qtyEl) qtyEl.addEventListener('input', updateLineItemPriceAndPreview);
+
+      if (tbody) {
+        tbody.addEventListener('click', (event) => {
+          const btn = event.target.closest('button[data-sale-detail-action="delete"]');
+          if (!btn) return;
+          const rows = Array.from(tbody.querySelectorAll('tr'));
+          const rowIndex = rows.indexOf(btn.closest('tr'));
+          if (rowIndex >= 0) void handleRemoveLineItem(rowIndex);
+        });
+      }
+
+      if (doc && typeof doc.addEventListener === 'function') {
+        doc.addEventListener('hope:permissions-updated', syncDetailPermissions);
+      }
+      syncDetailPermissions();
     }
 
     return {
@@ -321,6 +435,7 @@
       openAddLineItemModal,
       closeAddLineItemModal,
       handleAddLineItemSubmit,
+      handleRemoveLineItem,
       updateLineItemPriceAndPreview,
       resolvePriceForDate,
       computeLineTotal,
