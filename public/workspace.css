@@ -9,11 +9,33 @@
   --teal-primary: #0F766E;
   --teal-hover: #115E59;
   --teal-tint: #CCFBF1;
+  --brand-icon-text: #FFFFFF;
+  --nav-hover-bg: rgba(15, 118, 110, 0.06);
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--text-espresso);
   background: var(--bg-sand);
 }
-body { margin: 0; }
+
+:root[data-theme="dark"] {
+  --bg-sand: #0D111A;
+  --bg-card: #151C2C;
+  --bg-soft: #111724;
+  --border-sand: #26324A;
+  --text-espresso: #F1F5F9;
+  --text-umber: #CBD5E1;
+  --text-muted: #94A3B8;
+  --teal-primary: #2DD4BF;
+  --teal-hover: #5EEAD4;
+  --teal-tint: rgba(45, 212, 191, 0.16);
+  --brand-icon-text: #082F2C;
+  --nav-hover-bg: rgba(45, 212, 191, 0.08);
+}
+
+body {
+  margin: 0;
+  background: var(--bg-sand);
+  color: var(--text-espresso);
+}
 .ws-layout { min-height: 100vh; }
 .ws-sidebar {
   position: fixed;
@@ -38,7 +60,7 @@ body { margin: 0; }
   height: 30px;
   border-radius: 0.45rem;
   background: var(--teal-primary);
-  color: #FFFFFF;
+  color: var(--brand-icon-text);
   font-weight: 700;
   font-size: 0.9rem;
   display: inline-flex;
@@ -82,7 +104,7 @@ body { margin: 0; }
   color: var(--text-muted);
 }
 .ws-sidebar a:hover {
-  background: rgba(15, 118, 110, 0.06);
+  background: var(--nav-hover-bg);
   color: var(--text-espresso);
 }
 .ws-sidebar a:hover svg {
@@ -113,10 +135,38 @@ body { margin: 0; }
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   padding: 1rem 1.25rem;
   background: var(--bg-card);
   border: 1px solid var(--border-sand);
   border-radius: .5rem;
+}
+.ws-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.ws-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  background: var(--bg-soft);
+  color: var(--text-espresso);
+  border: 1px solid var(--border-sand);
+  border-radius: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.ws-theme-toggle:hover {
+  background: var(--teal-tint);
+  color: var(--teal-primary);
+}
+.ws-theme-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 .ws-header > :first-child {
   font-weight: 700;
