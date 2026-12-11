@@ -129,7 +129,48 @@ Rather than relying on disconnected departmental spreadsheets, this **Enterprise
 - Enable RLS policies on every newly created database table.
 - Validate permissions in backend middleware rather than relying solely on client-side checks.
 
-## 9. Installation / Local Development Setup
+## 9. Project Structure
+```
+Push_n_Pull/
+├── src/                   Express app, server entry points, and feature modules
+│   ├── create-app.js        Express application factory
+│   ├── index.js             Application entry point
+│   ├── server.js            HTTP server startup and shutdown lifecycle
+│   ├── config/              Environment and app configuration
+│   ├── db/                  PostgreSQL pool and database helpers
+│   ├── security/            Security helpers and middleware
+│   ├── rbac/                Role-based access control and permissions
+│   ├── auth/                Authentication and session handling
+│   ├── registration/        Account registration flows
+│   ├── password-reset/      Password reset and recovery flows
+│   ├── users/               User management endpoints and logic
+│   ├── workspace/           Workspace navigation and session views
+│   ├── customers/           Customer module routes and handlers
+│   ├── products/            Product catalog and price history module
+│   ├── departments/         Department management module
+│   ├── jobs/                Job titles module
+│   ├── employees/           Employee records and job history module
+│   ├── sales/               Sales orders, details, and balances module
+│   ├── payments/            Payment recording and balance logic
+│   ├── reports/             Operational reports endpoints and queries
+│   ├── audit-log/           Audit log retrieval and filtering
+│   └── styles/              Shared style assets
+├── public/                Vanilla HTML, CSS, and client-side JavaScript pages
+├── views/                 Server/view templates (`auth/`, `users/`)
+├── wireframes/            Early HTML screen wireframes
+├── database/              SQL migrations, seeds, backups, tests, tools, and reference SQL
+├── supabase/              Supabase migrations, schemas, and `config.toml`
+├── scripts/               DB check, migration, seed, and verification scripts
+├── docs/                  Architecture notes, sprint docs, team guides, and UI/hifi specs
+├── test/                  Node test runner unit and PostgreSQL integration suites
+├── certs/                 TLS/CA certificates (`supabase-ca.crt`)
+├── .github/               PR template, issue templates, and Copilot instructions
+├── .env.example           Environment variable template
+├── package.json           Dependencies and npm scripts
+└── vercel.json            Vercel deployment configuration
+```
+
+## 10. Installation / Local Development Setup
 
 ### Prerequisites
 
@@ -314,7 +355,7 @@ double, while connection-refusal tests use the actual `pg` driver. A successful
 `npm run db:check` and application startup against your configured PostgreSQL
 instance are separate integration checks.
 
-## 10. Documentation Index
+## 11. Documentation Index
 
 | Resource | Path |
 | :--- | :--- |
