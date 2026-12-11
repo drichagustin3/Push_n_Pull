@@ -28,7 +28,7 @@ function authRouter(pool, config, sessionMiddleware) {
         : req.socket.remoteAddress;
 
       return ipKeyGenerator(clientIp);
-        },
+    },
     message: {
       error: 'rate_limit_exceeded',
       message: 'Too many authentication attempts. Try again later.',
@@ -47,11 +47,16 @@ function authRouter(pool, config, sessionMiddleware) {
   router.post(['/api/v1/auth/logout', '/logout'], postGuard, sessionMiddleware, controller.logout);
   router.get('/api/v1/auth/session', sessionMiddleware, full, controller.session);
   router.get('/set-password', sessionMiddleware, restricted, (req, res) => res.sendFile(path.resolve(__dirname, '../../views/auth/set-password.html')));
-  router.get('/account', sessionMiddleware, full, (req, res) => res.set({ 'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" }).send(page('Main page', true)));
+  router.get('/account', sessionMiddleware, full, (req, res) => res.set({
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  }).send(page('Main page', true)));
   router.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     const expected = error instanceof AuthError;
+    if (!expected) {
+      console.error('[authRouter] unexpected error on', req.method, req.originalUrl, error);
+    }
     res.status(expected ? error.status : 500).json({ error: expected ? error.code : 'authentication_unavailable', message: expected ? error.message : 'Authentication is temporarily unavailable. Try again later.' });
   });
   return router;
