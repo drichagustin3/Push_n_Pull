@@ -4,7 +4,41 @@
   const tiles = document.getElementById('workspaceTiles');
   const metrics = document.getElementById('workspaceMetrics');
   const logout = document.getElementById('workspaceLogout');
+  const themeToggle = document.getElementById('workspaceThemeToggle');
+  const THEME_KEY = 'hope_erp_theme';
   let generation = 0;
+
+  function getCurrentTheme() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark' || attr === 'light') return attr;
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch (_) {}
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
+  }
+
+  function syncThemeToggle(theme) {
+    if (!themeToggle) return;
+    themeToggle.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+    themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+  }
+
+  function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (_) {}
+    syncThemeToggle(theme);
+  }
+
+  syncThemeToggle(getCurrentTheme());
+
+  themeToggle?.addEventListener('click', () => {
+    setTheme(getCurrentTheme() === 'dark' ? 'light' : 'dark');
+  });
 
   function notify(message) {
     status.textContent = message;
