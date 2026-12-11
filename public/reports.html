@@ -7,8 +7,8 @@
       </p>
     </div>
     <div class="erp-reports-actions">
-      <button type="button" id="reportPrintBtn" class="erp-btn erp-btn-secondary">Print Report</button>
-      <button type="button" id="reportPdfBtn" class="erp-btn erp-btn-primary">Save as PDF</button>
+      <button type="button" id="reportPrintBtn" class="erp-btn erp-btn-secondary" disabled>Print Report</button>
+      <button type="button" id="reportPdfBtn" class="erp-btn erp-btn-primary" disabled>Save as PDF</button>
     </div>
   </header>
 
@@ -45,7 +45,7 @@
     </div>
   </form>
 
-  <article id="reportSheet" class="erp-report-sheet" aria-live="polite">
+  <article id="reportSheet" class="erp-report-sheet" aria-live="polite" data-printable="false">
     <div class="erp-report-meta">
       <div>
         <h3 id="reportActiveTitle">No Report Selected</h3>

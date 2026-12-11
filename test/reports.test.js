@@ -87,20 +87,30 @@ function mountReports(t, rightCodes, fetchImpl) {
   const readSheet = () => Object.fromEntries([
     'reportActiveTitle', 'reportMetaInfo', 'reportSummaryMetric', 'reportTableHead', 'reportTableBody', 'reportsStatus',
   ].map((id) => [id, get(id).textContent]));
-  const window = { print: t.mock.fn(readSheet) };
+  const window = Object.assign(new EventTarget(), { print: t.mock.fn(readSheet) });
   runInNewContext(js, { window, document, URLSearchParams, fetch: fetchImpl }, { filename: 'public/reports.js' });
   const mounted = window.HopeReports.mount({ querySelector: (selector) => get(selector.slice(1)) }, {
     rightCodes, fetchImpl,
   });
   const tabs = () => get('reportTabs').querySelectorAll('[role="tab"]');
-  return { ...mounted, get, tabs, readSheet, print: window.print };
+  return { ...mounted, get, tabs, readSheet, print: window.print, window, document };
 }
 
 const uiReport = (title, rows, total) => ({
   reportTitle: title, generatedAt: '2026-12-11T02:00:00.000Z', generatedBy: 'Test Reader',
   recordCount: rows.length, rows, grandTotalSales: total,
 });
-const reply = (body, ok = true) => ({ ok, json: async () => body });
+const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+
+function assertUnprintable(ui) {
+  const calls = ui.print.mock.callCount();
+  for (const id of ['reportPrintBtn', 'reportPdfBtn']) {
+    assert.equal(ui.get(id).disabled, true, id);
+    ui.get(id).click();
+  }
+  assert.equal(ui.print.mock.callCount(), calls);
+  assert.equal(ui.get('reportSheet').dataset.printable, 'false');
+}
 
 test('UI-01 Print Report and Save as PDF pass the rendered sheet to the default browser print handler', async (t) => {
   const [customers, products] = analytics;
@@ -115,7 +125,7 @@ test('UI-01 Print Report and Save as PDF pass the rendered sheet to the default 
   ui.get('reportPrintBtn').click();
   const print = ui.print.mock.calls[0].result;
   assert.equal(print.reportActiveTitle, customers.title);
-  assert.match(print.reportMetaInfo, /^By Test Reader.*Generated .*1 record\(s\)$/);
+  assert.match(print.reportMetaInfo, /^By Test Reader \| Generated .+ \| 1 record\(s\)$/);
   assert.equal(print.reportTableHead, 'Customer NameTotal Sales');
   assert.equal(print.reportTableBody, 'Fixture Customer41.50');
   assert.equal(print.reportSummaryMetric, 'Grand Total Sales: 41.50');
@@ -160,40 +170,172 @@ test('UI-03 print stylesheet hides report controls and retains the sheet', () =>
   }
   assert.match(html, /<header[^>]+class="[^"]*\bno-print\b/);
   const printRules = css.slice(css.indexOf('@media print'));
-  assert.match(printRules, /^@media print\s*\{\s*\.no-print,[^{]+\{\s*display:\s*none\s*!important/);
+  assert.match(printRules, /\.no-print,[^{]+#workspaceStatus,[^{]+\.erp-report-sheet\[data-printable="false"\]\s*\{\s*display:\s*none\s*!important/);
   assert.match(printRules, /\.erp-table-wrap\s*\{\s*overflow:\s*visible\s*!important/);
-  assert.doesNotMatch(printRules, /\.erp-report-sheet[^{]*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(printRules, /\.erp-report-sheet\s*\{[^}]*display:\s*none/);
 });
 
-test('UI-04 a failed refresh clears previous totals and generated metadata from the printed sheet', {
-  todo: 'Reports retains the previous successful total and generated metadata after an error.',
-}, async (t) => {
+test('UI-04 a failed refresh invalidates printable output and a retry restores it', async (t) => {
   const [customers] = analytics;
   let fail = false;
   const ui = mountReports(t, [customers.right], async () => fail
-    ? reply({ message: 'Reports are temporarily unavailable.' }, false)
+    ? reply({ message: 'Private database error' }, 503)
     : reply(uiReport(customers.title, [{ customerName: 'Old Customer' }], '44.00')));
   await ui.runActiveReport();
   fail = true;
   await ui.runActiveReport();
+  assertUnprintable(ui);
+  const sheet = ui.readSheet();
+  assert.equal(sheet.reportTableBody, 'Reports are temporarily unavailable. Try again.');
+  assert.deepEqual([sheet.reportSummaryMetric, sheet.reportMetaInfo, sheet.reportTableHead], ['', '', '']);
+  assert.doesNotMatch(sheet.reportsStatus, /private/i);
+  fail = false;
+  await ui.runActiveReport();
   ui.get('reportPrintBtn').click();
-  const printed = ui.print.mock.calls[0].result;
-  assert.equal(printed.reportTableBody, 'Reports are temporarily unavailable.');
-  assert.deepEqual([printed.reportSummaryMetric, printed.reportMetaInfo], ['', '']);
+  assert.equal(ui.print.mock.calls[0].result.reportSummaryMetric, 'Grand Total Sales: 44.00');
 });
 
-test('UI-05 selecting a filtered tab before Run Report clears the previous report rows', {
-  todo: 'Filtered tabs relabel the sheet while retaining previously rendered rows.',
-}, async (t) => {
+test('UI-05 selecting a filtered tab clears previous output and requires a successful run before printing', async (t) => {
   const [customers, products] = analytics;
   const ui = mountReports(t, [customers.right, products.right], async () =>
     reply(uiReport(customers.title, [{ customerName: 'Old Customer' }], '44.00')));
   await ui.runActiveReport();
   ui.tabs().find((tab) => tab.dataset.reportId === products.id).click();
-  ui.get('reportPdfBtn').click();
-  const printed = ui.print.mock.calls[0].result;
-  assert.equal(printed.reportActiveTitle, products.title);
-  assert.doesNotMatch(printed.reportTableBody, /Old Customer/);
+  assertUnprintable(ui);
+  const sheet = ui.readSheet();
+  assert.equal(sheet.reportActiveTitle, products.title);
+  assert.doesNotMatch(sheet.reportTableBody, /Old Customer/);
+  assert.deepEqual([sheet.reportSummaryMetric, sheet.reportMetaInfo, sheet.reportTableHead], ['', '', '']);
+  assert.match(sheet.reportsStatus, /Set filters and click Run Report/);
+});
+
+test('UI-06 invalid criteria, authorization, network and malformed responses stay unprintable', async (t) => {
+  const [customers] = analytics;
+  const result = uiReport(customers.title, [{ customerName: 'Old Customer' }], '44.00');
+  let next = () => reply(result);
+  const ui = mountReports(t, [customers.right], () => next());
+  assertUnprintable(ui);
+  for (const [failure, feedback] of [
+    [() => { throw new TypeError('private transport'); }, /Unable to load/],
+    [() => reply({ message: 'private response' }, 400), /Check the report filters/],
+    [() => reply({}, 401), /Sign in again/],
+    [() => reply({}, 403), /permission/],
+    [() => reply({}, 409), /pricing or quantity/],
+    [() => reply({ error: 'private details' }, 500), /temporarily unavailable/],
+    [() => ({ ok: true, json: async () => { throw new SyntaxError('private data'); } }), /Unable to load/],
+    [() => reply({ ...result, recordCount: 0 }), /invalid data/],
+    [() => reply(null), /invalid data/],
+  ]) {
+    next = () => reply(result);
+    await ui.runActiveReport();
+    assert.equal(ui.get('reportPrintBtn').disabled, false);
+    next = failure;
+    await ui.runActiveReport();
+    assertUnprintable(ui);
+    assert.match(ui.readSheet().reportsStatus, feedback);
+    assert.doesNotMatch(ui.readSheet().reportsStatus, /private/);
+    assert.equal(ui.readSheet().reportMetaInfo, '');
+  }
+  ui.get('reportFromDate').value = '';
+  await ui.runActiveReport();
+  assertUnprintable(ui);
+  assert.match(ui.readSheet().reportsStatus, /Both From Date and To Date are required/);
+});
+
+test('UI-07 changing or resetting filters invalidates a successful report and any pending response', async (t) => {
+  const [customers] = analytics;
+  const result = uiReport(customers.title, [{ customerName: 'Old Customer' }], '44.00');
+  let deferred;
+  const ui = mountReports(t, [customers.right], () => deferred?.promise ?? reply(result));
+  await ui.runActiveReport();
+  const topN = ui.get('reportTopN');
+  topN.value = '1';
+  topN.dispatchEvent(new Event('input'));
+  assertUnprintable(ui);
+  assert.doesNotMatch(ui.readSheet().reportTableBody, /Old Customer/);
+  await ui.runActiveReport();
+  ui.get('reportResetBtn').click();
+  assert.equal(topN.value, '');
+  assertUnprintable(ui);
+
+  await ui.runActiveReport();
+  // The browser print event also checks a filter set without an input event.
+  topN.value = '2';
+  ui.window.dispatchEvent(new Event('beforeprint'));
+  assertUnprintable(ui);
+  deferred = Promise.withResolvers();
+  const pending = ui.runActiveReport();
+  assertUnprintable(ui);
+  assert.match(ui.readSheet().reportsStatus, /Loading Top Customers/);
+  topN.value = '3';
+  topN.dispatchEvent(new Event('change'));
+  deferred.resolve(reply(result));
+  await pending;
+  assertUnprintable(ui);
+  assert.doesNotMatch(ui.readSheet().reportTableBody, /Old Customer/);
+});
+
+test('UI-08 delayed report success or failure cannot replace a newer successful report', async (t) => {
+  const [customers, products] = analytics;
+  const old = uiReport(customers.title, [{ customerName: 'Old Customer' }], '44.00');
+  const latest = uiReport(products.title, [{ description: 'Current Product' }], '21.00');
+  const delayed = Promise.withResolvers();
+  const ui = mountReports(t, [customers.right, products.right], (url) =>
+    url.includes(customers.id) ? delayed.promise : reply(latest));
+  const original = ui.runActiveReport();
+  ui.tabs().find((tab) => tab.dataset.reportId === products.id).click();
+  await ui.runActiveReport();
+  delayed.resolve(reply(old));
+  await original;
+  assert.equal(ui.readSheet().reportActiveTitle, products.title);
+  assert.match(ui.readSheet().reportTableBody, /Current Product/);
+
+  const oldRefresh = Promise.withResolvers();
+  let newer = false;
+  const refreshed = mountReports(t, [products.right], () => newer ? reply(latest) : oldRefresh.promise);
+  const failed = refreshed.runActiveReport();
+  newer = true;
+  await refreshed.runActiveReport();
+  oldRefresh.reject(new Error('delayed failure'));
+  await failed;
+  refreshed.get('reportPdfBtn').click();
+  assert.equal(refreshed.print.mock.calls[0].result.reportSummaryMetric, 'Grand Total Sales: 21.00');
+});
+
+test('UI-09 employee selection and live permission refresh invalidate output and pending requests', async (t) => {
+  const [customers] = analytics;
+  const historyResult = uiReport(history.title, [{ salary: '42.00' }]);
+  const delayed = Promise.withResolvers();
+  const ui = mountReports(t, [customers.right, history.right, 'jobhistory.view'], (url) => {
+    if (url === '/api/employees') return reply([]);
+    if (url.includes(customers.id)) return delayed.promise;
+    return reply(historyResult);
+  });
+  const pending = ui.runActiveReport();
+  ui.tabs().find((tab) => tab.dataset.reportId === history.id).click();
+  const employee = ui.get('reportEmployeeSelect');
+  assert.equal(ui.get('analyticsFilterGroup').hidden, true);
+  assert.equal(ui.get('employeeFilterGroup').hidden, false);
+  employee.value = 'E0001';
+  employee.dispatchEvent(new Event('change'));
+  await ui.runActiveReport();
+  delayed.resolve(reply(uiReport(customers.title, [{ customerName: 'Old Customer' }], '44.00')));
+  await pending;
+  assert.equal(ui.readSheet().reportActiveTitle, history.title);
+  assert.match(ui.readSheet().reportTableBody, /42\.00/);
+  employee.value = 'E0002';
+  employee.dispatchEvent(new Event('change'));
+  assertUnprintable(ui);
+  await ui.runActiveReport();
+  ui.document.dispatchEvent(new Event('permissions:refresh'));
+  assertUnprintable(ui);
+  await ui.runActiveReport();
+  assertUnprintable(ui);
+  ui.document.dispatchEvent(new CustomEvent('hope:permissions-updated', { detail: { rights: [] } }));
+  assert.deepEqual(ui.tabs(), []);
+  assert.equal(ui.readSheet().reportActiveTitle, 'No Report Selected');
+  assert.doesNotMatch(ui.readSheet().reportTableBody, /42\.00/);
+  assertUnprintable(ui);
 });
 
 const database = 'hopedb_tst03_test';
@@ -621,6 +763,7 @@ test('Reports against a fresh loopback PostgreSQL fixture', {
 
   await t.test('BROWSER Edge print media and PDF output from the authenticated Reports workspace', {
     skip: !process.env.TST03_PLAYWRIGHT && 'Set TST03_PLAYWRIGHT to the absolute Playwright module path.',
+    timeout: 45000,
   }, async (browserTest) => {
     assert.ok(isAbsolute(process.env.TST03_PLAYWRIGHT));
     const { chromium } = require(process.env.TST03_PLAYWRIGHT);
@@ -634,33 +777,74 @@ test('Reports against a fresh loopback PostgreSQL fixture', {
     const cookie = actors.get(customers.id).cookie;
     await context.addCookies([{ name: 'session_id', value: cookie.slice('session_id='.length), url: origin }]);
     const page = await context.newPage();
+    page.setDefaultTimeout(10000);
     await page.addInitScript(() => {
       window.printCalls = 0;
       window.print = () => { window.printCalls++; };
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (url, options) => {
+        if (!window.holdCustomers || !String(url).startsWith('/api/reports/top-customers?')) {
+          return originalFetch(url, options);
+        }
+        window.holdCustomers = false;
+        const gate = Promise.withResolvers();
+        window.releaseCustomerResponse = gate.resolve;
+        const response = await originalFetch(url, options);
+        await gate.promise;
+        window.delayedCustomerStatus = response.status;
+        return response;
+      };
     });
     assert.equal((await page.goto(origin + '/workspace/reports')).status(), 200);
+    const printButton = page.getByRole('button', { name: 'Print Report' });
+    const pdfButton = page.getByRole('button', { name: 'Save as PDF' });
+    const runButton = page.getByRole('button', { name: 'Run Report' });
+    async function assertDisabled() {
+      assert.equal(await printButton.isDisabled(), true);
+      assert.equal(await pdfButton.isDisabled(), true);
+    }
+    async function setDates([from, to]) {
+      await page.locator('#reportFromDate').fill(from);
+      await page.locator('#reportToDate').fill(to);
+    }
+    async function run(report, status = 200) {
+      const response = page.waitForResponse((res) => res.url().startsWith(origin + api + report.id + '?'));
+      await runButton.click();
+      assert.equal((await response).status(), status);
+    }
+    async function exportPdf(name) {
+      await page.emulateMedia({ media: 'print' });
+      try {
+        const pdf = await page.pdf({ path: join(evidence, name), format: 'A4', preferCSSPageSize: true });
+        assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+        browserTest.diagnostic('Edge Chromium ' + browser.version() + ' generated ' + name + ' (' + pdf.length + ' bytes).');
+      } finally {
+        await page.emulateMedia({ media: 'screen' });
+      }
+    }
+
     await page.getByRole('tab', { name: customers.title }).waitFor();
     assert.deepEqual(await page.getByRole('tab').allTextContents(), [customers.title]);
-    await page.locator('#reportFromDate').fill(guideRange[0]);
-    await page.locator('#reportToDate').fill(guideRange[1]);
+    assert.equal(await page.locator('#analyticsFilterGroup').isVisible(), true);
+    assert.equal(await page.locator('#employeeFilterGroup').isVisible(), false);
+    await assertDisabled();
+    await setDates(guideRange);
     await page.locator('#reportTopN').fill('1');
-    const response = page.waitForResponse((res) => res.url().startsWith(origin + api + customers.id + '?'));
-    await page.getByRole('button', { name: 'Run Report' }).click();
-    assert.equal((await response).status(), 200);
+    await run(customers);
     await page.getByText('Initech', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Print Report' }).click();
-    await page.getByRole('button', { name: 'Save as PDF' }).click();
+    await printButton.click();
+    await pdfButton.click();
     assert.equal(await page.evaluate(() => window.printCalls), 2);
     assert.match(await page.locator('#reportsStatus').textContent(), /"Save as PDF"/);
 
     await page.emulateMedia({ media: 'print' });
-    for (const selector of ['#reportFilterForm', '#reportTabs', '#reportPrintBtn', '#reportPdfBtn', '.ws-sidebar', '.ws-header']) {
+    for (const selector of ['#reportFilterForm', '#reportTabs', '#reportPrintBtn', '#reportPdfBtn', '.ws-sidebar', '.ws-header', '#workspaceStatus']) {
       const target = page.locator(selector);
       await target.waitFor({ state: 'attached' });
       assert.equal(await target.isVisible(), false, selector);
     }
     assert.equal(await page.locator('#reportActiveTitle').textContent(), 'Top Customers');
-    assert.match(await page.locator('#reportMetaInfo').textContent(), /By top-customers Tester.*Generated .*1 record\(s\)/);
+    assert.match(await page.locator('#reportMetaInfo').textContent(), /^By top-customers Tester \| Generated .+ \| 1 record\(s\)$/);
     assert.equal(await page.locator('#reportSummaryMetric').textContent(), 'Grand Total Sales: 884.50');
     const headings = await page.locator('#reportTableHead th').allTextContents();
     const cells = await page.locator('#reportTableBody td').allTextContents();
@@ -668,9 +852,76 @@ test('Reports against a fresh loopback PostgreSQL fixture', {
     assert.deepEqual(Object.fromEntries(headings.map((heading, index) => [heading, cells[index]])), {
       Rank: '1', 'Cust No': 'C0003', 'Total Sales': '510.00', 'Customer Name': 'Initech',
     });
-    const pdfPath = join(evidence, 'tst03-top-customers.pdf');
-    const pdf = await page.pdf({ path: pdfPath, format: 'A4' });
-    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
-    browserTest.diagnostic('Edge Chromium ' + browser.version() + ' generated ' + pdf.length + ' bytes.');
+    await exportPdf('tst03-top-customers.pdf');
+
+    const customerUrl = /\/api\/reports\/top-customers\?/;
+    await page.route(customerUrl, (route) => route.fulfill({ status: 503, json: { message: 'private database details' } }), { times: 1 });
+    await run(customers, 503);
+    await page.getByText('Reports are temporarily unavailable. Try again.', { exact: true }).first().waitFor();
+    await assertDisabled();
+    assert.equal(await page.locator('#reportMetaInfo').textContent(), '');
+    assert.equal(await page.locator('#reportSummaryMetric').textContent(), '');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('#reportSheet').isVisible(), false);
+    await page.emulateMedia({ media: 'screen' });
+    await run(customers);
+    await page.getByText('Initech', { exact: true }).waitFor();
+    await page.locator('#reportTopN').fill('2');
+    await assertDisabled();
+    assert.equal(await page.getByText('Initech', { exact: true }).count(), 0);
+    await page.locator('#reportTopN').fill('1');
+
+    const actor = actors.get(customers.id);
+    await fixture.query('INSERT INTO user_permission(user_id, right_code) VALUES ($1, $2), ($1, $3)',
+      [actor.id, products.right, sales.right]);
+    await page.evaluate(() => document.dispatchEvent(new Event('permissions:refresh')));
+    const productsTab = page.getByRole('tab', { name: products.title });
+    await productsTab.waitFor();
+    await page.evaluate(() => { window.holdCustomers = true; });
+    await runButton.click();
+    await page.waitForFunction(() => typeof window.releaseCustomerResponse === 'function');
+    try {
+      await assertDisabled();
+      await productsTab.click();
+      await assertDisabled();
+      assert.equal(await page.locator('#reportActiveTitle').textContent(), products.title);
+      assert.equal(await page.getByText('Initech', { exact: true }).count(), 0);
+      await run(products);
+      await page.getByText('Widget', { exact: true }).waitFor();
+    } finally {
+      await page.evaluate(() => window.releaseCustomerResponse());
+    }
+    await page.waitForFunction(() => window.delayedCustomerStatus !== undefined);
+    assert.equal(await page.evaluate(() => window.delayedCustomerStatus), 200);
+    assert.equal(await page.locator('#reportActiveTitle').textContent(), products.title);
+    assert.equal(await page.getByText('Initech', { exact: true }).count(), 0);
+    assert.equal(await printButton.isEnabled(), true);
+    await exportPdf('tst03-top-products.pdf');
+
+    // Use real zero-line transactions outside all reconciliation and ranking periods.
+    await fixture.query(`
+      INSERT INTO sales (transno, salesdate, custno, empno)
+      SELECT 'PDF' || lpad(i::text, 4, '0'), '2025-01-02', 'C0001', 'E0001'
+      FROM generate_series(1, 120) AS s(i)
+    `);
+    await page.getByRole('tab', { name: sales.title }).click();
+    await setDates(day('2025-01-02'));
+    await page.locator('#reportTopN').clear();
+    await run(sales);
+    await page.getByText('PDF0120', { exact: true }).waitFor();
+    assert.equal(await page.locator('#reportTableBody tr').count(), 120);
+    await exportPdf('tst03-top-sales-long.pdf');
+
+    await fixture.query('UPDATE user_permission SET is_deleted = true WHERE user_id = $1 AND right_code = $2',
+      [actor.id, sales.right]);
+    await page.evaluate(() => document.dispatchEvent(new Event('permissions:refresh')));
+    await page.getByRole('tab', { name: sales.title }).waitFor({ state: 'detached' });
+    await assertDisabled();
+    assert.equal(await page.getByText('PDF0120', { exact: true }).count(), 0);
+
+    // Reports CSS must not apply to the other authenticated workspace screens.
+    await page.goto(origin + '/workspace');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('#workspaceStatus').isVisible(), true);
   });
 });
