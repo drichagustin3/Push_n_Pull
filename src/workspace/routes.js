@@ -10,6 +10,7 @@ const { departmentPage } = require('../departments/view');
 const { jobPage } = require('../jobs/view');
 const { employeePage, employeeProfilePage } = require('../employees/view');
 const { salesPage } = require('../sales/view');
+const { reportsPage } = require('../reports/view');
 const { employeeNumber } = require('../employees/validation');
 const { readEmployeeProfile } = require('../employees/service');
 

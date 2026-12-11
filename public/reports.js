@@ -371,4 +371,17 @@
     buildReportRequestUrl,
     mount,
   };
+
+  function autoMount() {
+    const container = document.querySelector('.erp-reports');
+    if (!container || container.dataset.reportsMounted === 'true') return;
+    container.dataset.reportsMounted = 'true';
+    mount(container);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', autoMount);
+  } else {
+    autoMount();
+  }
 })();
