@@ -26,4 +26,4 @@ function page(title = 'Main page', dashboard = false) {
   );
 }
 
-module.exports = { page };
+module.exports = { decorate, page };
