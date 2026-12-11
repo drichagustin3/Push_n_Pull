@@ -97,9 +97,9 @@ Rather than relying on disconnected departmental spreadsheets, this **Enterprise
 | :--- | :--- | :--- |
 | **Aldrich Rodolf Agustin** | `@drichagustin3` | 🥇 `Scrum Master` |
 | **Ashley Nicole Marticio** | `@AshleyNicoleMarticio30` | 🎨 `UI/UX Developer` |
-| **Ricky Joe Sanglay** | `@rickysanglay` | ⚙️ `Backend Developer` |
-| `Shared Role` | — | 🗄️ `DB Admin` |
-| `Shared Role` | — | 🔍 `Tester` |
+| **Ricky Joe Sanglay** | `@rickysanglay` | ⚙️ `Developer` |
+| **Aldrich Agustin/Ashley Marticio** | `Shared Role` | 🗄️ `DB Admin` |
+| **Ashley Marticio/Aldrich Agustin** | `Shared Role` | 🔍 `Tester` |
 
 ### Sprint Roadmap
 
