@@ -1,5 +1,7 @@
 # S4-TST-03 — Reports Testing Results
 
+
+**Current result:** See [Remediation and Final Verification](#13-remediation-and-final-verification) for the final test counts and disposition. Sections 8 through 12 retain the original draft evidence.
 ## 1. Objective
 
 Verify the seven reports in [Issue #254](https://github.com/drichagustin3/Push_n_Pull/issues/254) against disposable PostgreSQL data and reproduce the reconciliation in [Student Guide §3.7, Figures 28–34 and “Try It”](https://drive.google.com/file/d/1Se1YxqJ9RT1frhGuJz4zw34GlEwX8J6j/view). Compare the active-sales total independently with all three complete rankings and verify the workspace print controls.
@@ -40,9 +42,9 @@ The suite calls the seven production HTTP routes through the Express app with Po
 | FIN | Analytics | Full ranking sums and grand totals equal independent source totals | Eight exact matches, including fractional cents | PASS | `FIN` cases |
 | RBAC | All seven | Apply each grant, account state and session restriction independently | All 49 grantee/report combinations and live revocations matched | PASS | `RBAC` |
 | UI-01–03 | Reports workspace | Trigger print, show PDF instructions, hide controls, and clear successful empty results | Handler, visible tabs, empty state and print style assertions passed | PASS | `UI-01`–`UI-03` |
-| UI-04 | Reports workspace | Clear successful metadata and totals after a failed request | Previous 44.00 total and one-record metadata remained printable | FAIL | Executed `TODO` assertion |
-| UI-05 | Reports workspace | Clear previous rows when selecting a filtered report before running it | Old customer row remained under the Top Products title | FAIL | Executed `TODO` assertion |
-| BROWSER | Top Customers | Render report data and hide interactive controls in real print media | Edge produced a readable PDF with expected title, row and total. Layout and text defects are listed below | PASS | Playwright and extracted PDF |
+| UI-04 | Reports workspace | Clear previous metadata and totals and disable printing after a failure | Original TODO reproduced stale data. Remediated test verifies all fields clear, print is blocked, and retry restores output | PASS | `UI-04`, `UI-06`, section 13 |
+| UI-05 | Reports workspace | Clear previous rows on filtered tab selection | Original TODO reproduced stale rows. Remediated test verifies a clean pending sheet and disabled printing | PASS | `UI-05`, `UI-08`, section 13 |
+| BROWSER | Top Customers | Render report data and hide interactive controls in real print media | Edge produced the expected content. The original findings and corrected pagination appear in ?13 | PASS | Playwright and extracted PDF |
 | Native dialog | Reports workspace | Physically open print preview and select Save as PDF | Playwright exercised browser print rendering and file generation through Chromium | NOT EXECUTED | Native preview and destination selection remain manual |
 
 ## 5. Filtering and Top N
@@ -149,3 +151,46 @@ tests 25 · pass 23 · fail 0 · skipped 0 · todo 2
 ## 12. Conclusion
 
 **PARTIALLY VERIFIED.** All seven report outputs matched the disposable PostgreSQL fixture. Date and Top N boundaries, exact revenue reconciliation, report-specific RBAC and Job History privacy passed. Both print triggers and headless Edge PDF generation were verified. Two stale-state failures, PDF presentation defects, the legacy analytics schema divergence and the four baseline workspace-form failures remain open. Native browser preview and destination selection remain unverified.
+
+## 13. Remediation and Final Verification
+
+**PASS for Issue #254.** The Reports print defects were fixed and both former TODO assertions now pass as ordinary tests. All seven database contracts, filtering, exact reconciliation and per-report authorization passed again. This assessment covers the issue's Reports scope. The legacy analytics fixture has a separate retirement-schema dependency, and native print-dialog interaction remains unverified.
+
+Verified production and test commit `e693d022b3868b201039097e72b53456ef4069b3` on remote `main` baseline `7fafe839c0c349b9ab8f813ce765fc1251c4abb0`. Original draft head was `1bb9ed0ffe5cbf735d83c246c74d96e5925ada69`. The original draft findings and commands above are retained for comparison. Remediation used the same Windows 11, Node.js v26.13.1, loopback PostgreSQL 17.12 and Edge 158.0.4370.61 environment. The browser-only long-report case adds 120 synthetic sale headers on a date outside the financial test periods after all reconciliation assertions. Test credentials are generated at runtime.
+
+| Acceptance area | Original draft | Root cause and resolution | After remediation |
+| --- | --- | --- | --- |
+| UI-04 · Failure after a successful run | The catch path replaced the table but left the prior total of 44.00 and the one-record metadata. The original assertion reproduced both stale fields. | `public/reports.js` centrally invalidates rows, headers, metadata, totals and print eligibility when a request starts or fails. Safe feedback covers invalid criteria, authorization, revenue, server, network and malformed-response failures. | PASS · UI-04 and UI-06, including a successful retry, with a real browser 503 and retry |
+| UI-05 · Switching to a filtered tab | The click handler updated the title and some metadata while retaining the prior table. The original assertion reproduced the old customer row under Top Products. | Tab selection clears the whole result immediately. Filtered reports show pending instructions and unfiltered reports retain automatic loading. The Reports stylesheet respects the filter groups' hidden state. | PASS · UI-05 and authenticated browser tab switching |
+| Request races and print eligibility | The code had no request generations and both buttons always invoked printing. | Each invalidation advances a generation. The success and error paths check the generation and current request URL before changing the sheet. Filter input, reset, employee selection and observed permission changes invalidate obsolete output. Print buttons start disabled in `public/reports.html`, handlers require a valid current result and `beforeprint` checks for changed filters. | PASS · UI-01 through UI-09 and an earlier real HTTP response released after Top Products rendered |
+| PDF presentation | Two pages for one row, a workspace status line and garbled separators. | `public/reports.js` uses an ASCII separator. `public/reports.css` removes the workspace viewport minimum height from the print layout, excludes workspace status and controls, sets printable margins, and allows table pagination with repeated headings. | PASS · 1-page Top Customers, 1-page Top Products and 4-page Top Sales |
+| Database, filtering and financial scope | Seven queries and eight reconciliations passed. | Preserved all original data and permission assertions. | PASS · DB-01–DB-07, NEG, FIN and RBAC |
+| Native print preview and destination | Not executed. | Edge generated files using Playwright's browser PDF API. Both UI buttons invoked the browser print function with a spy. | NOT EXECUTED · selecting a destination in browser chrome remains manual |
+
+The authenticated browser test verifies initial disabled controls, a successful run, failure and retry, filter edits, switching during a delayed request, explicit permission refresh and live revocation. Print media hides invalid reports and workspace status on Reports. The browser also checked that workspace status remains visible under print media on the authenticated workspace landing page.
+
+PyMuPDF extracted and rendered the actual Edge PDFs. All three contained the current title, readable generated metadata, rows and grand totals and omitted the workspace status and controls. Top Products omitted the previous customer row. The Top Sales PDF contained all 120 transaction IDs exactly once, repeated its headings on each of four populated pages and kept all extracted words inside the page margins. Both one-row reports printed on a single page. Rendering one-row samples and representative interior and final pages confirmed the layout. Native dialog interactions are outside this browser automation.
+
+### Final execution
+
+Counts include parent tests where Node reports them. The pre-fix targeted reproduction on the same main baseline yielded 3 pass, 4 fail, 1 skip and 2 TODO across Reports and Workspace. Both TODO assertions executed and reproduced the stated defects.
+
+| Command and configuration | Pass | Fail | Skip | TODO |
+| --- | ---: | ---: | ---: | ---: |
+| `npm.cmd test` with disposable server and smoke credentials | 203 | 0 | 33 | 0 |
+| `node --test test/reports.test.js` (default) | 9 | 0 | 1 | 0 |
+| `node --test test/reports.test.js` (PostgreSQL and Edge) | 29 | 0 | 0 | 0 |
+| `node --test test/reports-postgres.test.js` (PostgreSQL) | 6 | 0 | 0 | 0 |
+| `node --test test/sales-analytics-postgres.test.js` (common Reports schema) | 1 | 1 | 0 | 0 |
+| `node --test test/sales-analytics-postgres.test.js` (original analytics schema) | 7 | 0 | 0 | 0 |
+| `node --test test/reports-audit-log.test.js` | 3 | 0 | 0 | 0 |
+| `node --test test/workspace-form.test.js` | 4 | 0 | 0 | 0 |
+| `node --test test/smoke-login-main.test.js` (disposable local server) | 4 | 0 | 0 | 0 |
+
+For the full run and the standalone smoke suite, the local Express app used its actual loopback origin and the harness supplied `SMOKE_URL`, `SMOKE_EMAIL` and `SMOKE_PASSWORD` to the test process. The workspace failures were harness errors introduced by missing browser DOM APIs in the VM. `test/workspace-form.test.js` supplies a document root with attribute reads and support for dispatching `CustomEvent`. All four original assertions stayed in place. The opt-in database commands used the flags and databases listed in §9. The 33 default skips are opt-in or platform prerequisites. The applicable Reports PostgreSQL suites were executed separately.
+
+The exact Guide result is still A = B = C = D = **884.50**. The leap-day result is still **0.0125** at full precision. All eight periods reconciled. All seven rights passed the 49 grantee/report combinations, the live-revocation cases, the blocked and restricted-session cases, and the Job History link and HR privacy checks.
+
+### Product retirement dependency
+
+[PR #179](https://github.com/drichagustin3/Push_n_Pull/pull/179) merged into `fix/S2-DBA-product-state-price-contract` at `b6b40f24b134076e3c5a437de4d31cea72e34fb5`. That merge is outside the current main ancestry. The retirement migration `20261130145957_product_retirement_integrity.sql` is absent from main and the tracked migration 013 still counts active Sales Detail and Price History children for Product in `trg_check_children`. The common local schema again rejected the unchanged legacy fixture's retirement update with P0001 and seven dependent rows. On its original retirement-compatible snapshot, the legacy suite passed all seven cases. The common-schema Reports suite passed all seven endpoints and reconciliations with the guard active. A separate DBA change should reconcile the intended retirement contract in main and validate both preserving existing historical lines and rejecting new assignments to retired products before standardizing the legacy fixture. This PR contains no migration or shared database changes.
