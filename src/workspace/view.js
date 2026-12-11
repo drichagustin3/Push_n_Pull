@@ -3,11 +3,13 @@ const closing = '</div></div>';
 
 function decorate(html, extraAssets = '') {
   return html
-    .replace('</head>', `${extraAssets}<link rel="stylesheet" href="/workspace.css"><script src="/permissions.js" defer></script><script src="/workspace.js" defer></script></head>`)
+    .replace('</head>', `${themeInitScript}${extraAssets}<link rel="stylesheet" href="/workspace.css"><script src="/permissions.js" defer></script><script src="/workspace.js" defer></script></head>`)
     .replace('<body>', '<body>' + opening)
     .replace('</body>', closing + '</body>');
 }
+fix/workspace-theme-navigation
 
+main
 function page(title = 'Main page', dashboard = false) {
   const isAudit = title === 'Audit Log';
   const bodyContent = dashboard
