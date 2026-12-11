@@ -147,6 +147,9 @@ body {
   gap: 0.75rem;
 }
 .ws-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   padding: 0.45rem 0.75rem;
   cursor: pointer;
   background: var(--bg-soft);
@@ -159,6 +162,11 @@ body {
 .ws-theme-toggle:hover {
   background: var(--teal-tint);
   color: var(--teal-primary);
+}
+.ws-theme-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 .ws-header > :first-child {
   font-weight: 700;
