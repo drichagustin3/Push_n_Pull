@@ -1,59 +1,176 @@
 # Push_n_Pull | SoftEngProj | HOPE Inc.
 
-A database-driven Enterprise Resource Planning (ERP) system for **Hope, Inc.** It centralizes customers, products, employees, and sales with strict role-based access control (RBAC) and Row Level Security (RLS).
+![Node](https://img.shields.io/badge/Node-%E2%89%A524-339933?logo=nodedotjs&logoColor=white) ![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white) ![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white) ![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-F7DF1E?logo=javascript&logoColor=black) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white) ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
+
+A relational database-powered Enterprise Resource Planning (ERP) application built for **Hope, Inc.** It unifies customer records, product catalogs, employee management, and sales operations under strict role-based access control (RBAC), Row Level Security (RLS), and complete activity auditing.
+
+---
+
+## Table of Contents
+
+1. [About the Project](#1-about-the-project)
+2. [System Modules](#2-system-modules)
+3. [Features](#3-features)
+4. [User Roles & Access Control](#4-user-roles--access-control)
+5. [Key Design Rules](#5-key-design-rules)
+6. [Tech Stack](#6-tech-stack)
+7. [Team & Roles](#7-team--roles)
+8. [Team Workflow](#8-team-workflow)
+9. [Installation / Local Development Setup](#installation--local-development-setup)
+10. [Configuration](#configuration)
+11. [Structure and Lifecycle](#structure-and-lifecycle)
+12. [Documentation Index](#12-documentation-index)
 
 ---
 
 ## 1. About the Project
 
-An **ERP (Enterprise Resource Planning)** system replaces separate spreadsheets per department with one shared, centralized database. Every screen in the application is a dynamic view of rows from that database, and what a user sees or can modify depends strictly on their assigned role and permissions.
+Rather than relying on disconnected departmental spreadsheets, this **Enterprise Resource Planning (ERP)** platform consolidates core business data into a single PostgreSQL database. Every view in the web interface renders live database records, and each user's visibility and actions are governed by server-enforced roles and granular permissions.
 
 ---
 
 ## 2. System Modules
 
-| Module | What It Manages | Main Tables |
+| Module | Core Scope | Primary Tables |
 | :--- | :--- | :--- |
-| **Customers** | Who we sell to (name, address, payment terms) | `customer` |
-| **Products** | Product catalogue and historical pricing | `product`, `pricehist` |
-| **Human Resources** | Employees, jobs, departments, and job/salary history | `employee`, `job`, `department`, `jobhistory` |
-| **Sales** | Sale headers, line item details, and payments | `sales`, `salesdetail`, `payment` |
-| **Reports** | 7 read-only operational reports (Print / Save as PDF) | *Reads all of the above* |
-| **User Management** | User accounts, blocking, and per-action rights | `app_user`, `role`, `module`, `rights`, `user_permission`, `password_reset_token` |
+| **Customers** | Client directory, billing addresses, and payment terms | `customer` |
+| **Products** | Item catalog and effective-dated price tracking | `product`, `pricehist` |
+| **Human Resources** | Staff profiles, job titles, departments, and career/pay history | `employee`, `job`, `department`, `jobhistory` |
+| **Sales** | Order headers, line-item entries, payments, and running balances | `sales`, `salesdetail`, `payment` |
+| **Reports** | Seven read-only analytical reports with Print / Save as PDF support | *Queries across the tables above* |
+| **User Management** | Account lifecycle, approvals, blocks, and action-level permissions | `app_user`, `role`, `module`, `rights`, `user_permission`, `password_reset_token` |
+| **Audit Log** | Superadmin activity trail tracking creations, edits, deletions, restorations, and permission updates | audit tables |
 
 ---
 
-## 3. User Roles & Access Control
+## 3. Features
 
-| Role | Capabilities & Restrictions |
+- **Account & Session Security:** Self-registration (awaiting admin approval), credential sign-in, password recovery flows, and one-time onboarding password links.
+- **Granular Permission Matrix:** Action-by-action controls across every module (up to 36 distinct rights), including dedicated visibility rights for individual reports.
+- **Customer & Catalog Administration:** Search, record creation, updates, soft deletion/restoration, and effective-date price history with automatic current-price resolution.
+- **Workforce & HR Tracking:** Department and job definitions, employee directories, separation tracking, and chronological position/salary progression (`jobhistory`).
+- **Order Processing & Collections:** Auto-numbered sales orders, line items that look up historical unit prices by transaction date, dynamic order totals, partial or full payment logging, and customer/invoice balances.
+- **Operational Reporting:** Product Master List, Active Employees, All Employees, Employee Job History, Top Customers, Top Products, and Top Sales (supporting date-range and Top-N filtering, plus Print / Save as PDF).
+- **Activity Audit Trail:** Filterable Superadmin log viewer recording administrative updates and data mutations.
+
+---
+
+## 4. User Roles & Access Control
+
+| Role | Scope & Boundaries |
 | :--- | :--- |
-| **Superadmin** | Full system access, including approving new users, designating Admins, and assigning any role. |
-| **Admin** | Manages standard Users and their per-action rights; cannot view or modify Superadmin accounts. |
-| **User** | Access is restricted strictly to the specific modules and actions granted by an Admin (up to 36 per-action rights). |
+| **Superadmin** | Unrestricted platform control, including approving registrations, promoting Admins, inspecting audit logs, and assigning any role. |
+| **Admin** | Administers standard User accounts and action-level rights; cannot view or alter Superadmin profiles. |
+| **User** | Limited exclusively to the modules and operations explicitly granted by an Admin (up to 36 individual rights). |
 
 > [!NOTE]
-> **Account Registration & Seeding:** New user registrations always default to the **User** role with a `Pending` status until approved. During development, team members are seeded as **Superadmin**.
+> **Registration Defaults & Development Seeding:** Newly registered accounts always start under the **User** role in a `Pending` state until reviewed and approved. In local development environments, team member accounts are seeded as **Superadmin**.
 
 ---
 
-## 4. Key Design Rules
+## 5. Key Design Rules
 
-* **Soft Delete:** Deleting a record sets `status = 'Inactive'` rather than permanently removing it, allowing rows to be restored later. Standard Users only see `Active` rows, while Admins can view all records.
-* **Audit Stamp:** Every database row automatically records the latest action performed, who executed it, and when it occurred.
-* **No Stored Derived Data:** Calculated values—such as invoice totals and current item prices—are computed dynamically from `salesdetail` and `pricehist` rather than stored statically.
-* **Server-Side Security & RLS:** Hiding UI buttons is not sufficient. The backend server validates user rights on every incoming request, backed by **Row Level Security (RLS)** enabled across all database tables.
+- **Non-Destructive Deletion (Soft Delete):** Removing a record marks `status = 'Inactive'` instead of purging the row, preserving referential history and enabling restoration. Standard Users view only `Active` items, whereas Admins see both active and inactive records.
+- **Row-Level Audit Stamps:** Every database record captures its most recent operation, the acting user, and the exact timestamp.
+- **Dynamic Calculation of Derived Values:** Totals, outstanding balances, and active item prices are calculated on the fly from `salesdetail`, `payment`, and `pricehist` rather than persisted as static columns.
+- **Defense-in-Depth Security:** UI element hiding is never treated as a security boundary. Every API endpoint enforces authentication and permission checks on the server, paired with **Row Level Security (RLS)** policies in PostgreSQL.
+
+---
+
+## 6. Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | Vanilla HTML, CSS, and JavaScript |
+| **Backend** | Node.js (>= 24), Express, `pg`, `bcryptjs`, `helmet`, `express-rate-limit`, `nodemailer` |
+| **Database** | PostgreSQL / Supabase (ordered SQL migrations in `supabase/migrations/`) |
+| **Testing** | Node.js built-in test runner (`node --test`) |
+| **Hosting** | Vercel |
+
+---
+
+## 7. Team & Roles
 
 ### 👥 Group 6 — 3 BSCS 1
 
-| Team Member | Role |
-| :--- | :--- |
-| **Aldrich Rodolf Agustin** | 🥇 `Scrum Master` |
-| **Ashley Nicole Marticio** | 🎨 `UI/UX Developer` |
-| **Ricky Joe Sanglay** | ⚙️ `Backend Developer` |
-| `Shared Role` | 🗄️ `DB Admin` |
-| `Shared Role` | 🔍 `Tester` |
+| Team Member | GitHub | Role |
+| :--- | :--- | :--- |
+| **Aldrich Rodolf Agustin** | `@drichagustin3` | 🥇 `Scrum Master` |
+| **Ashley Nicole Marticio** | `@AshleyNicoleMarticio30` | 🎨 `UI/UX Developer` |
+| **Ricky Joe Sanglay** | `@rickysanglay` | ⚙️ `Backend Developer` |
+| `Shared Role` | — | 🗄️ `DB Admin` |
+| `Shared Role` | — | 🔍 `Tester` |
 
-## Installation / Local Development Setup
+### Sprint Roadmap
+
+| Sprint | Timeline | Deliverables |
+| :--- | :--- | :--- |
+| **Sprint 1** | Weeks 1–2 | Project scaffold, registration / login / password reset, User Management, permission matrix, and workspace shell |
+| **Sprint 2** | Weeks 3–4 | Customer directory and Product catalog (including effective-date price history) |
+| **Sprint 3** | Weeks 5–6 | Human Resources (departments, job titles, employee records, and job history) |
+| **Sprint 4** | Weeks 7–8 | Sales orders, payment balances, operational reports, audit log viewer, and final QA sign-off |
+
+---
+
+## 8. Team Workflow
+
+1. Select a sprint backlog item and log an issue using the **Sprint Task** template.
+2. Branch off from the base branch for your work. **Never push commits directly to `main`.**
+3. Submit a pull request using the PR template, referencing the Task ID and linked issue (`Closes #n`).
+4. Request a review from at least one teammate and address all feedback threads.
+5. Merge only after peer approval and verification checks pass.
+
+**Definition of Done:** self-tested locally · acceptance criteria satisfied · adheres to team code standards · approved by a peer · all review comments resolved.
+
+### Security Guidelines
+
+- Keep `.env` files, credentials, and tokens out of version control.
+- Persist hashed passwords only—never store plaintext secrets.
+- Enable RLS policies on every newly created database table.
+- Validate permissions in backend middleware rather than relying solely on client-side checks.
+
+## 9. Project Structure
+```
+Push_n_Pull/
+├── src/                   Express app, server entry points, and feature modules
+│   ├── create-app.js        Express application factory
+│   ├── index.js             Application entry point
+│   ├── server.js            HTTP server startup and shutdown lifecycle
+│   ├── config/              Environment and app configuration
+│   ├── db/                  PostgreSQL pool and database helpers
+│   ├── security/            Security helpers and middleware
+│   ├── rbac/                Role-based access control and permissions
+│   ├── auth/                Authentication and session handling
+│   ├── registration/        Account registration flows
+│   ├── password-reset/      Password reset and recovery flows
+│   ├── users/               User management endpoints and logic
+│   ├── workspace/           Workspace navigation and session views
+│   ├── customers/           Customer module routes and handlers
+│   ├── products/            Product catalog and price history module
+│   ├── departments/         Department management module
+│   ├── jobs/                Job titles module
+│   ├── employees/           Employee records and job history module
+│   ├── sales/               Sales orders, details, and balances module
+│   ├── payments/            Payment recording and balance logic
+│   ├── reports/             Operational reports endpoints and queries
+│   ├── audit-log/           Audit log retrieval and filtering
+│   └── styles/              Shared style assets
+├── public/                Vanilla HTML, CSS, and client-side JavaScript pages
+├── views/                 Server/view templates (`auth/`, `users/`)
+├── wireframes/            Early HTML screen wireframes
+├── database/              SQL migrations, seeds, backups, tests, tools, and reference SQL
+├── supabase/              Supabase migrations, schemas, and `config.toml`
+├── scripts/               DB check, migration, seed, and verification scripts
+├── docs/                  Architecture notes, sprint docs, team guides, and UI/hifi specs
+├── test/                  Node test runner unit and PostgreSQL integration suites
+├── certs/                 TLS/CA certificates (`supabase-ca.crt`)
+├── .github/               PR template, issue templates, and Copilot instructions
+├── .env.example           Environment variable template
+├── package.json           Dependencies and npm scripts
+└── vercel.json            Vercel deployment configuration
+```
+
+## 10. Installation / Local Development Setup
 
 ### Prerequisites
 
@@ -237,3 +354,12 @@ availability, your private `.env` settings, and whether the HTTP port is free.
 double, while connection-refusal tests use the actual `pg` driver. A successful
 `npm run db:check` and application startup against your configured PostgreSQL
 instance are separate integration checks.
+
+## 11. Documentation Index
+
+| Resource | Path |
+| :--- | :--- |
+| Database Setup Guide | [`database/README.md`](database/README.md) |
+| Reference SQL Schema & Seed Data | [`database/reference/HopeDB_audit.sql.txt`](database/reference/HopeDB_audit.sql.txt) |
+| Ordered Supabase Migrations | [`supabase/migrations/`](supabase/migrations/) |
+| Sprint Technical & Implementation Docs | [`docs/`](docs/) |
