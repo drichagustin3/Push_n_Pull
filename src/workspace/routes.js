@@ -24,7 +24,7 @@ function workspaceRouter(pool, config, sessions) {
   router.get(['/api/navigation', '/api/me/navigation'], access.requireAccess, (req, res) => res.json(navigation(req.access)));
   router.get('/api/dashboard/metrics', access.requireAccess, async (req, res) => res.json(await readMetrics(pool, req.access)));
   router.get('/workspace', access.requireAccess, (req, res) => res.send(page('Main page', true)));
-  const modulePages = { customer: customerPage, product: productPage, human_resources: departmentPage, sales: salesPage };
+  const modulePages = { customer: customerPage, product: productPage, human_resources: departmentPage, sales: salesPage, reports: reportsPage };
   for (const [code, label] of Object.entries(MODULES)) {
     router.get('/workspace/' + code, access.requireModuleAccess(code),
       (req, res) => res.send(modulePages[code]?.() ?? page(label)));
