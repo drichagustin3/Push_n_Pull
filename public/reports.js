@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   const REPORT_DEFINITIONS = Object.freeze([
     {
       id: 'top-customers',
@@ -56,18 +56,24 @@
     return REPORT_DEFINITIONS.filter((item) => granted.has(item.right));
   }
 
-  function resolveRightCodes(explicitRightCodes) {
-    if (Array.isArray(explicitRightCodes) && explicitRightCodes.length > 0) {
-      return explicitRightCodes;
+  function reportErrorMessage(status) {
+    switch (status) {
+      case 400: return 'Check the report filters and try again.';
+      case 401: return 'Sign in again to run this report.';
+      case 403: return 'You do not currently have permission to run this report.';
+      case 409: return 'Sales revenue is unavailable for the selected dates because pricing or quantity is incomplete.';
+      default: return 'Reports are temporarily unavailable. Try again.';
     }
-    const perms = window.hopePermissions;
-    if (perms && typeof perms.getRights === 'function') {
-      const liveRights = perms.getRights();
-      if (Array.isArray(liveRights) && liveRights.length > 0) {
-        return liveRights;
-      }
-    }
-    return Array.isArray(explicitRightCodes) ? explicitRightCodes : [];
+  }
+
+  function validReport(payload, report) {
+    return payload?.reportTitle === report.label &&
+      typeof payload.generatedBy === 'string' &&
+      typeof payload.generatedAt === 'string' && Number.isFinite(Date.parse(payload.generatedAt)) &&
+      Array.isArray(payload.rows) && payload.recordCount === payload.rows.length &&
+      payload.rows.every((row) => row && typeof row === 'object' && !Array.isArray(row)) &&
+      (report.filterMode !== 'analytics' ||
+        (typeof payload.grandTotalSales === 'string' && /^-?[0-9]+(?:[.][0-9]+)?$/.test(payload.grandTotalSales)));
   }
 
   function buildReportRequestUrl(report, { fromDate, toDate, topN, empNo } = {}) {
@@ -101,7 +107,7 @@
       .trim();
   }
 
-  function mount(container, { rightCodes = [], fetchImpl = fetch, printImpl = () => window.print() } = {}) {
+  function mount(container, { rightCodes = window.hopePermissions?.getRights?.() ?? [], fetchImpl = fetch, printImpl = () => window.print() } = {}) {
     if (!container) return null;
     const tabsEl = container.querySelector('#reportTabs');
     const statusEl = container.querySelector('#reportsStatus');
@@ -115,6 +121,7 @@
     const resetBtn = container.querySelector('#reportResetBtn');
     const printBtn = container.querySelector('#reportPrintBtn');
     const pdfBtn = container.querySelector('#reportPdfBtn');
+    const sheet = container.querySelector('#reportSheet');
     const titleEl = container.querySelector('#reportActiveTitle');
     const metaEl = container.querySelector('#reportMetaInfo');
     const summaryEl = container.querySelector('#reportSummaryMetric');
@@ -126,10 +133,15 @@
     if (fromInput && !fromInput.value) fromInput.value = monthStart;
     if (toInput && !toInput.value) toInput.value = today;
 
-    let currentRightCodes = resolveRightCodes(rightCodes);
+    let currentRightCodes = Array.isArray(rightCodes) ? rightCodes : [];
     let permitted = getPermittedReports(currentRightCodes);
     let activeReport = permitted[0] || null;
     let employeesLoaded = false;
+    let employeeGeneration = 0;
+    let generation = 0;
+    let state = 'idle';
+    let renderedUrl = null;
+    let permissionsPending = false;
 
     function setStatus(message, isError = false) {
       if (!statusEl) return;
@@ -137,16 +149,56 @@
       statusEl.style.color = isError ? '#991b1b' : '';
     }
 
-    function showLoadingSkeleton(cols = 4) {
-      if (!tbodyEl) return;
-      if (window.HopeUI && typeof window.HopeUI.renderSkeleton === 'function') {
-        const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = Math.max(1, cols);
-        window.HopeUI.renderSkeleton(td, { rows: 4, cols });
-        tr.append(td);
-        tbodyEl.replaceChildren(tr);
+    function setState(nextState) {
+      state = nextState;
+      const printable = state === 'success';
+      if (sheet) sheet.dataset.printable = String(printable);
+      if (printBtn) printBtn.disabled = !printable;
+      if (pdfBtn) pdfBtn.disabled = !printable;
+    }
+
+    function clearOutput(nextState, message) {
+      generation++;
+      renderedUrl = null;
+      setState(nextState);
+      if (titleEl) titleEl.textContent = activeReport?.label ?? 'No Report Selected';
+      if (metaEl) metaEl.textContent = '';
+      if (summaryEl) summaryEl.textContent = '';
+      setStatus(message, nextState === 'error' || nextState === 'locked');
+      renderTable([], { emptyTitle: titleEl?.textContent, emptyMessage: message });
+    }
+
+    function showPending() {
+      if (!activeReport) {
+        clearOutput('locked', 'No report permissions assigned to your account.');
+      } else {
+        const message = activeReport.filterMode === 'employee'
+          ? 'Select an employee and click Run Report.'
+          : 'Set filters and click Run Report.';
+        clearOutput('idle', message);
       }
+    }
+
+    function currentUrl() {
+      return buildReportRequestUrl(activeReport, {
+        fromDate: fromInput?.value,
+        toDate: toInput?.value,
+        topN: topNInput?.value,
+        empNo: empSelect?.value,
+      });
+    }
+
+    function isCurrentUrl(url) {
+      try { return currentUrl() === url; } catch { return false; }
+    }
+
+    function canPrint() {
+      if (state !== 'success') return false;
+      if (!isCurrentUrl(renderedUrl)) {
+        showPending();
+        return false;
+      }
+      return true;
     }
 
     function syncFilterVisibility() {
@@ -160,24 +212,27 @@
 
     async function loadEmployees() {
       if (!empSelect) return;
+      const version = employeeGeneration;
       try {
         const res = await fetchImpl('/api/employees', { headers: { Accept: 'application/json' } });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.message || 'Unable to load employees.');
+        if (version !== employeeGeneration) return;
+        if (!res.ok) throw new Error('Unable to load employees.');
         const list = Array.isArray(data) ? data : (data.employees || data.rows || []);
-        empSelect.innerHTML = '<option value="">Select an employeeâ€¦</option>';
+        empSelect.innerHTML = '<option value="">Select an employee...</option>';
         for (const emp of list) {
           const empNo = emp.empNo ?? emp.empno ?? emp.emp_no ?? '';
           const name = emp.employeeName ?? emp.name ?? [emp.firstname ?? emp.first_name, emp.lastname ?? emp.last_name].filter(Boolean).join(' ');
           if (!empNo) continue;
           const opt = document.createElement('option');
           opt.value = String(empNo);
-          opt.textContent = name ? `${empNo} â€” ${name}` : String(empNo);
+          opt.textContent = name ? `${empNo} - ${name}` : String(empNo);
           empSelect.append(opt);
         }
         employeesLoaded = true;
-      } catch (err) {
-        const msg = err.message || 'Could not load employee list.';
+      } catch {
+        if (version !== employeeGeneration || state !== 'idle') return;
+        const msg = 'Could not load employee list. Try selecting the report again.';
         setStatus(msg, true);
         window.HopeUI?.toast?.(msg, { type: 'error' });
       }
@@ -225,66 +280,71 @@
     }
 
     async function runActiveReport() {
+      if (permissionsPending) return;
       if (!activeReport) {
-        setStatus('You do not currently have permissions for any report.', true);
-        renderTable([], {
-          emptyTitle: 'Reports locked',
-          emptyMessage: 'Your current role does not have permission to view this report.',
-        });
+        showPending();
         return;
       }
+
+      const report = activeReport;
+      clearOutput('loading', `Loading ${report.label}...`);
+      const version = generation;
+      let url;
+      function fail(message, nextState = 'error') {
+        clearOutput(nextState, message);
+        window.HopeUI?.toast?.(message, { type: 'error' });
+      }
       try {
-        const url = buildReportRequestUrl(activeReport, {
-          fromDate: fromInput?.value,
-          toDate: toInput?.value,
-          topN: topNInput?.value,
-          empNo: empSelect?.value,
-        });
-        setStatus(`Loading ${activeReport.label}â€¦`);
-        const existingCols = theadEl ? theadEl.querySelectorAll('th').length : 4;
-        showLoadingSkeleton(existingCols || 4);
+        url = currentUrl();
+      } catch (error) {
+        fail(error.message);
+        return;
+      }
+      function isCurrentRequest() {
+        if (version !== generation) return false;
+        if (isCurrentUrl(url)) return true;
+        showPending();
+        return false;
+      }
 
+      try {
         const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
-        const payload = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(payload.message || payload.error || 'Failed to load report.');
-
-        if (titleEl) titleEl.textContent = payload.reportTitle || activeReport.label;
-        const metaParts = [];
-        if (payload.generatedBy) metaParts.push(`By ${payload.generatedBy}`);
-        if (payload.generatedAt) metaParts.push(`Generated ${new Date(payload.generatedAt).toLocaleString()}`);
-        metaParts.push(`${payload.recordCount ?? (payload.rows?.length || 0)} record(s)`);
-        if (metaEl) metaEl.textContent = metaParts.join(' â€¢ ');
-        if (summaryEl) {
-          summaryEl.textContent = payload.grandTotalSales !== undefined ? `Grand Total Sales: ${payload.grandTotalSales}` : '';
+        if (!isCurrentRequest()) return;
+        if (!res.ok) {
+          fail(reportErrorMessage(res.status), res.status === 401 || res.status === 403 ? 'locked' : 'error');
+          return;
+        }
+        const payload = await res.json();
+        if (!isCurrentRequest()) return;
+        if (!validReport(payload, report)) {
+          fail('The report returned invalid data. Try again.');
+          return;
         }
 
-        renderTable(payload.rows || [], {
-          emptyTitle: `No ${activeReport.label} records`,
+        const metaParts = [
+          `By ${payload.generatedBy}`,
+          `Generated ${new Date(payload.generatedAt).toLocaleString()}`,
+          `${payload.recordCount} record(s)`,
+        ];
+        if (metaEl) metaEl.textContent = metaParts.join(' | ');
+        if (summaryEl && report.filterMode === 'analytics') {
+          summaryEl.textContent = `Grand Total Sales: ${payload.grandTotalSales}`;
+        }
+        renderTable(payload.rows, {
+          emptyTitle: `No ${report.label} records`,
           emptyMessage: 'No records match the current report filters.',
         });
-        setStatus(`${titleEl ? titleEl.textContent : activeReport.label} updated.`);
-      } catch (err) {
-        const msg = err.message || 'Unable to run report.';
-        setStatus(msg, true);
-        renderTable([], {
-          emptyTitle: 'Unable to load report',
-          emptyMessage: msg,
-        });
-        window.HopeUI?.toast?.(msg, { type: 'error' });
+        renderedUrl = url;
+        setState('success');
+        setStatus(`${report.label} updated.`);
+      } catch {
+        if (isCurrentRequest()) fail('Unable to load the report. Try again.');
       }
     }
 
     function renderTabs() {
       if (!tabsEl) return;
       tabsEl.replaceChildren();
-      if (!permitted.length) {
-        setStatus('No report permissions assigned to your account.', true);
-        renderTable([], {
-          emptyTitle: 'No permitted reports',
-          emptyMessage: 'Contact an administrator if you need access to sales, inventory, or HR reports.',
-        });
-        return;
-      }
       for (const report of permitted) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -294,34 +354,58 @@
         btn.textContent = report.label;
         btn.setAttribute('aria-selected', String(activeReport?.id === report.id));
         btn.addEventListener('click', () => {
+          if (permissionsPending || !permitted.includes(report)) return;
           activeReport = report;
           tabsEl.querySelectorAll('[role="tab"]').forEach((tab) => {
             tab.setAttribute('aria-selected', String(tab.dataset.reportId === report.id));
           });
-          syncFilterVisibility();
-          if (report.filterMode === 'none') {
-            void runActiveReport();
-          } else {
-            if (titleEl) titleEl.textContent = report.label;
-            if (metaEl) metaEl.textContent = 'Set filters and click Run Report.';
-            if (summaryEl) summaryEl.textContent = '';
-            setStatus(`Ready: ${report.label}.`);
-          }
+          prepareReport();
         });
         tabsEl.append(btn);
       }
     }
 
-    function refreshPermissions(nextCodes) {
-      currentRightCodes = resolveRightCodes(nextCodes ?? rightCodes);
-      permitted = getPermittedReports(currentRightCodes);
-      if (!permitted.some((r) => r.id === activeReport?.id)) {
-        activeReport = permitted[0] || null;
-      }
-      renderTabs();
+    function prepareReport() {
+      employeeGeneration++;
+      if (activeReport?.filterMode === 'none') void runActiveReport();
+      else showPending();
       syncFilterVisibility();
-      if (activeReport && activeReport.filterMode === 'none') {
-        void runActiveReport();
+    }
+
+    function refreshPermissions(nextCodes = window.hopePermissions?.getRights?.() ?? currentRightCodes) {
+      const prior = activeReport;
+      const oldHrAccess = currentRightCodes.includes('jobhistory.view');
+      const wasPending = permissionsPending;
+      permissionsPending = false;
+      currentRightCodes = Array.isArray(nextCodes) ? nextCodes : [];
+      permitted = getPermittedReports(currentRightCodes);
+      if (!permitted.includes(activeReport)) activeReport = permitted[0] || null;
+      renderTabs();
+      const hrChanged = oldHrAccess !== currentRightCodes.includes('jobhistory.view');
+      if (hrChanged) {
+        employeesLoaded = false;
+        if (empSelect) {
+          const option = document.createElement('option');
+          option.value = '';
+          option.textContent = 'Select an employee...';
+          empSelect.replaceChildren(option);
+          empSelect.value = '';
+        }
+      }
+      if (wasPending || prior !== activeReport || (activeReport?.filterMode === 'employee' && hrChanged)) {
+        prepareReport();
+      }
+    }
+
+    function invalidateFilters() {
+      if (!permissionsPending && activeReport?.filterMode !== 'none') showPending();
+    }
+
+    for (const [input, mode] of [[fromInput, 'analytics'], [toInput, 'analytics'], [topNInput, 'analytics'], [empSelect, 'employee']]) {
+      for (const event of ['input', 'change']) {
+        input?.addEventListener(event, () => {
+          if (activeReport?.filterMode === mode) invalidateFilters();
+        });
       }
     }
 
@@ -335,32 +419,31 @@
       if (toInput) toInput.value = today;
       if (topNInput) topNInput.value = '';
       if (empSelect) empSelect.value = '';
-      if (activeReport?.filterMode === 'none') void runActiveReport();
-      else setStatus('Filters reset.');
+      if (!permissionsPending) prepareReport();
     });
 
     printBtn?.addEventListener('click', () => {
-      printImpl();
+      if (canPrint()) printImpl();
     });
 
     pdfBtn?.addEventListener('click', () => {
+      if (!canPrint()) return;
       setStatus('Use the print dialog destination "Save as PDF" to export this report.');
       printImpl();
     });
 
+    window.addEventListener('beforeprint', canPrint);
     document.addEventListener('permissions:refresh', () => {
-      refreshPermissions();
+      permissionsPending = true;
+      employeeGeneration++;
+      clearOutput('locked', 'Checking report permissions...');
     });
-
     document.addEventListener('hope:permissions-updated', (event) => {
       refreshPermissions(event?.detail?.rights);
     });
 
     renderTabs();
-    syncFilterVisibility();
-    if (activeReport && activeReport.filterMode === 'none') {
-      void runActiveReport();
-    }
+    prepareReport();
 
     return {
       getPermittedReports: () => permitted,

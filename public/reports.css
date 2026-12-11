@@ -66,6 +66,9 @@
   gap: 0.75rem;
   align-items: flex-end;
 }
+.erp-filter-group[hidden] {
+  display: none;
+}
 .erp-field {
   display: flex;
   flex-direction: column;
@@ -107,6 +110,10 @@
   background: transparent;
   color: var(--text-umber, #5c4942);
   border-color: var(--border-sand, #e6dfd3);
+}
+.erp-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 .erp-report-sheet {
   border: 1px solid var(--border-sand, #e6dfd3);
@@ -162,14 +169,25 @@
 }
 
 @media print {
+  @page {
+    margin: 12mm;
+  }
   .no-print,
   .ws-sidebar,
   .ws-header,
+  #workspaceStatus,
   .erp-reports-actions,
   .erp-report-tabs,
   .erp-report-filters,
-  .erp-reports-status {
+  .erp-reports-status,
+  .erp-report-sheet[data-printable="false"] {
     display: none !important;
+  }
+  .ws-layout {
+    min-height: 0;
+  }
+  .erp-reports {
+    display: block;
   }
   .ws-main,
   .ws-main main,
@@ -181,6 +199,17 @@
     background: #ffffff !important;
     color: #000000 !important;
   }
+  .erp-report-meta,
+  .erp-report-table tr {
+    break-inside: avoid;
+  }
+  .erp-report-meta-sub,
+  .erp-report-summary,
+  .erp-report-table th,
+  .erp-report-table td {
+    color: #000000;
+    background: #ffffff;
+  }
   .erp-table-wrap {
     overflow: visible !important;
   }
@@ -191,5 +220,6 @@
   .erp-report-table td {
     border-bottom: 1px solid #cccccc;
     padding: 0.4rem 0.5rem;
+    overflow-wrap: anywhere;
   }
 }

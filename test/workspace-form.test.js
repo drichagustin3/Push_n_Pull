@@ -12,6 +12,7 @@ class Element {
   replaceChildren(...elements) { this.childNodes = elements; }
   addEventListener(event, callback) { this.events[event] = callback; }
   setAttribute(key, value) { this.attributes[key] = value; }
+  getAttribute(key) { return this.attributes[key] ?? null; }
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
@@ -20,9 +21,12 @@ function mount(fetch) {
   const nodes = Object.fromEntries(['workspaceNav', 'workspaceStatus', 'workspaceTiles', 'workspaceMetrics', 'workspaceLogout', 'workspaceName', 'workspaceRole'].map((id) => [id, new Element()]));
   const events = {}, redirects = [];
   vm.runInNewContext(readFileSync(path.resolve(__dirname, '../public/workspace.js'), 'utf8'), {
-    document: { getElementById: (id) => nodes[id], createElement: () => new Element(), addEventListener: (event, fn) => { events['document:' + event] = fn; }, hidden: false },
+    document: Object.assign(new EventTarget(), {
+      documentElement: new Element(), getElementById: (id) => nodes[id], createElement: () => new Element(),
+      addEventListener: (event, fn) => { events['document:' + event] = fn; }, hidden: false,
+    }),
     window: { location: { pathname: '/account', assign: (url) => redirects.push(url) }, addEventListener: (event, fn) => { events[event] = fn; } },
-    fetch, TypeError, Intl, BigInt,
+    fetch, TypeError, Intl, BigInt, CustomEvent,
   });
   return { nodes, events, redirects };
 }
