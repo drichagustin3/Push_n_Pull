@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const nav = document.getElementById('workspaceNav');
   const status = document.getElementById('workspaceStatus');
   const tiles = document.getElementById('workspaceTiles');
@@ -26,6 +26,13 @@
     document.getElementById('workspaceName').textContent = ''; document.getElementById('workspaceRole').textContent = '';
     try {
       const data = await read('/api/navigation'); if (version !== generation) return;
+      window.hopePermissions?.sync?.(data);
+      document.dispatchEvent(new CustomEvent('hope:permissions-updated', {
+        detail: {
+          rights: Array.isArray(data.rightCodes) ? data.rightCodes : [],
+          role: data.user?.role ?? data.role ?? 'user',
+        },
+      }));
       if (data.user) {
         document.getElementById('workspaceName').textContent = data.user.name || data.user.username || '';
         document.getElementById('workspaceRole').textContent = data.user.role || '';

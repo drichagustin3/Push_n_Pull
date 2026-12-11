@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const REPORT_DEFINITIONS = Object.freeze([
     {
       id: 'top-customers',
@@ -165,14 +165,14 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.message || 'Unable to load employees.');
         const list = Array.isArray(data) ? data : (data.employees || data.rows || []);
-        empSelect.innerHTML = '<option value="">Select an employee…</option>';
+        empSelect.innerHTML = '<option value="">Select an employeeâ€¦</option>';
         for (const emp of list) {
           const empNo = emp.empNo ?? emp.empno ?? emp.emp_no ?? '';
           const name = emp.employeeName ?? emp.name ?? [emp.firstname ?? emp.first_name, emp.lastname ?? emp.last_name].filter(Boolean).join(' ');
           if (!empNo) continue;
           const opt = document.createElement('option');
           opt.value = String(empNo);
-          opt.textContent = name ? `${empNo} — ${name}` : String(empNo);
+          opt.textContent = name ? `${empNo} â€” ${name}` : String(empNo);
           empSelect.append(opt);
         }
         employeesLoaded = true;
@@ -240,7 +240,7 @@
           topN: topNInput?.value,
           empNo: empSelect?.value,
         });
-        setStatus(`Loading ${activeReport.label}…`);
+        setStatus(`Loading ${activeReport.label}â€¦`);
         const existingCols = theadEl ? theadEl.querySelectorAll('th').length : 4;
         showLoadingSkeleton(existingCols || 4);
 
@@ -253,7 +253,7 @@
         if (payload.generatedBy) metaParts.push(`By ${payload.generatedBy}`);
         if (payload.generatedAt) metaParts.push(`Generated ${new Date(payload.generatedAt).toLocaleString()}`);
         metaParts.push(`${payload.recordCount ?? (payload.rows?.length || 0)} record(s)`);
-        if (metaEl) metaEl.textContent = metaParts.join(' • ');
+        if (metaEl) metaEl.textContent = metaParts.join(' â€¢ ');
         if (summaryEl) {
           summaryEl.textContent = payload.grandTotalSales !== undefined ? `Grand Total Sales: ${payload.grandTotalSales}` : '';
         }
@@ -346,6 +346,10 @@
     pdfBtn?.addEventListener('click', () => {
       setStatus('Use the print dialog destination "Save as PDF" to export this report.');
       printImpl();
+    });
+
+    document.addEventListener('permissions:refresh', () => {
+      refreshPermissions();
     });
 
     document.addEventListener('hope:permissions-updated', (event) => {
