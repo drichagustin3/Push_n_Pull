@@ -304,4 +304,33 @@
     computeJsonDiff,
     mount,
   };
+
+  function getCurrentRole() {
+    const roleEl = document.getElementById('workspaceRole');
+    return (
+      window.hopePermissions?.role ||
+      (typeof window.hopePermissions?.getRole === 'function' ? window.hopePermissions.getRole() : '') ||
+      window.hopePermissions?.user?.role ||
+      roleEl?.textContent?.trim() ||
+      ''
+    );
+  }
+
+  function tryAutoMount() {
+    const mountEl = document.getElementById('auditLogMount');
+    if (!mountEl || !window.HopeAuditLog || typeof window.HopeAuditLog.mount !== 'function') return;
+    if (mountEl.dataset.mounted === 'true') return;
+    mountEl.dataset.mounted = 'true';
+    window.HopeAuditLog.mount(mountEl, { role: getCurrentRole() });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', tryAutoMount, { once: true });
+  } else {
+    tryAutoMount();
+  }
+
+  document.addEventListener('hope:permissions-updated', (event) => {
+    tryAutoMount();
+  });
 })();
