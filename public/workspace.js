@@ -20,10 +20,62 @@
       : 'light';
   }
 
+  function createThemeIcon(theme) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'ws-theme-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '15');
+    svg.setAttribute('height', '15');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    if (theme === 'dark') {
+      const sun = document.createElementNS(svgNS, 'circle');
+      sun.setAttribute('cx', '12');
+      sun.setAttribute('cy', '12');
+      sun.setAttribute('r', '4');
+      svg.append(sun);
+
+      const rays = [
+        ['12', '2', '12', '4'],
+        ['12', '20', '12', '22'],
+        ['4.93', '4.93', '6.34', '6.34'],
+        ['17.66', '17.66', '19.07', '19.07'],
+        ['2', '12', '4', '12'],
+        ['20', '12', '22', '12'],
+        ['6.34', '17.66', '4.93', '19.07'],
+        ['19.07', '4.93', '17.66', '6.34'],
+      ];
+      for (const [x1, y1, x2, y2] of rays) {
+        const line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('x1', x1);
+        line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y2', y2);
+        svg.append(line);
+      }
+    } else {
+      const moon = document.createElementNS(svgNS, 'path');
+      moon.setAttribute('d', 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z');
+      svg.append(moon);
+    }
+
+    return svg;
+  }
+
   function syncThemeToggle(theme) {
     if (!themeToggle) return;
-    themeToggle.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+    const nextLabel = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+    const textSpan = document.createElement('span');
+    textSpan.textContent = nextLabel;
+    themeToggle.replaceChildren(createThemeIcon(theme), textSpan);
     themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+    themeToggle.setAttribute('aria-label', `Switch to ${nextLabel}`);
   }
 
   function setTheme(theme) {
