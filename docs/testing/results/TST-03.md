@@ -1,7 +1,8 @@
 # S4-TST-03 — Reports Testing Results
 
 
-**Current result:** See [Remediation and Final Verification](#13-remediation-and-final-verification) for the final test counts and disposition. Sections 8 through 12 retain the original draft evidence.
+**Current result.** [Final Student Guide scope alignment](#14-final-student-guide-scope-alignment) records the latest common-schema rerun and merge-readiness assessment. Sections 8 through 13 retain earlier execution evidence.
+
 ## 1. Objective
 
 Verify the seven reports in [Issue #254](https://github.com/drichagustin3/Push_n_Pull/issues/254) against disposable PostgreSQL data and reproduce the reconciliation in [Student Guide §3.7, Figures 28–34 and “Try It”](https://drive.google.com/file/d/1Se1YxqJ9RT1frhGuJz4zw34GlEwX8J6j/view). Compare the active-sales total independently with all three complete rankings and verify the workspace print controls.
@@ -44,7 +45,7 @@ The suite calls the seven production HTTP routes through the Express app with Po
 | UI-01–03 | Reports workspace | Trigger print, show PDF instructions, hide controls, and clear successful empty results | Handler, visible tabs, empty state and print style assertions passed | PASS | `UI-01`–`UI-03` |
 | UI-04 | Reports workspace | Clear previous metadata and totals and disable printing after a failure | Original TODO reproduced stale data. Remediated test verifies all fields clear, print is blocked, and retry restores output | PASS | `UI-04`, `UI-06`, section 13 |
 | UI-05 | Reports workspace | Clear previous rows on filtered tab selection | Original TODO reproduced stale rows. Remediated test verifies a clean pending sheet and disabled printing | PASS | `UI-05`, `UI-08`, section 13 |
-| BROWSER | Top Customers | Render report data and hide interactive controls in real print media | Edge produced the expected content. The original findings and corrected pagination appear in ?13 | PASS | Playwright and extracted PDF |
+| BROWSER | Top Customers | Render report data and hide interactive controls in real print media | Edge produced the expected content. The original findings and corrected pagination appear in §13 | PASS | Playwright and extracted PDF |
 | Native dialog | Reports workspace | Physically open print preview and select Save as PDF | Playwright exercised browser print rendering and file generation through Chromium | NOT EXECUTED | Native preview and destination selection remain manual |
 
 ## 5. Filtering and Top N
@@ -132,7 +133,7 @@ tests 25 · pass 23 · fail 0 · skipped 0 · todo 2
 | Stale data after report error | A failed request should replace the report state. The table shows an error while the last total and generated metadata remain printable. | Reports UI, `public/reports.js`, `runActiveReport` catch path. File a corrective Reports UI issue for UI-04. |
 | Stale rows after switching tabs | Selecting a filtered report should leave a pending/empty sheet until it runs. The tab handler replaces the title and keeps the old rows. | Reports UI, `public/reports.js`, `renderTabs` click handler. Include UI-05 in the same corrective issue. |
 | PDF presentation | The one-row report should print as a clean single page. The PDF included workspace status, garbled separators and a blank second page. | Reports UI / workspace shell, `public/reports.js`, `public/reports.css`, `public/workspace.css` and `src/workspace/view.js`. Include print layout cleanup in the corrective issue. |
-| Legacy analytics fixture and schema divergence | The unchanged analytics test retires P00001 after inserting active detail and price rows. The common Reports snapshot rejected it with `P0001: Cannot delete product row: 7 active related record(s) still exist.` The original analytics snapshot preserves those references during retirement and the suite passed there. | Database / Products owner should align the retirement contract before standardizing the disposable integration schema. Compare `trg_check_children`, migration 013 and [PR #179](https://github.com/drichagustin3/Push_n_Pull/pull/179). |
+| Legacy analytics fixture and schema divergence | The unchanged analytics test retires P00001 after inserting active detail and price rows. The common Reports snapshot rejected it with `P0001: Cannot delete product row: 7 active related record(s) still exist.` The original analytics snapshot preserves those references during retirement and the suite passed there. | See the final scope disposition in §14. Compare `trg_check_children`, migration 013 and [PR #179](https://github.com/drichagustin3/Push_n_Pull/pull/179). |
 | Existing full-suite failures | Four standalone smoke cases require a configured server and credentials and passed with a disposable local server. Four workspace-form cases fail in their DOM shim at `document.documentElement.getAttribute`; the same failures occurred before this change. | Workspace regression harness, `test/workspace-form.test.js` and `public/workspace.js`. |
 | Remaining environment coverage | Native browser preview/destination selection and hosted behavior are unverified. Other opt-in PostgreSQL and platform-dependent suites skipped under the default command. | Native print preview remains a manual browser check. |
 
@@ -154,7 +155,7 @@ tests 25 · pass 23 · fail 0 · skipped 0 · todo 2
 
 ## 13. Remediation and Final Verification
 
-**PASS for Issue #254.** The Reports print defects were fixed and both former TODO assertions now pass as ordinary tests. All seven database contracts, filtering, exact reconciliation and per-report authorization passed again. This assessment covers the issue's Reports scope. The legacy analytics fixture has a separate retirement-schema dependency, and native print-dialog interaction remains unverified.
+**PASS for Issue #254.** The Reports print defects were fixed and both former TODO assertions now pass as ordinary tests. All seven database contracts, filtering, exact reconciliation and per-report authorization passed again. This assessment covers the issue's Reports scope. The legacy fixture expects the Option B retirement behavior. See §14 for its disposition. Native print-dialog interaction remains unverified.
 
 Verified production and test commit `e693d022b3868b201039097e72b53456ef4069b3` on remote `main` baseline `7fafe839c0c349b9ab8f813ce765fc1251c4abb0`. Original draft head was `1bb9ed0ffe5cbf735d83c246c74d96e5925ada69`. The original draft findings and commands above are retained for comparison. Remediation used the same Windows 11, Node.js v26.13.1, loopback PostgreSQL 17.12 and Edge 158.0.4370.61 environment. The browser-only long-report case adds 120 synthetic sale headers on a date outside the financial test periods after all reconciliation assertions. Test credentials are generated at runtime.
 
@@ -191,6 +192,47 @@ For the full run and the standalone smoke suite, the local Express app used its 
 
 The exact Guide result is still A = B = C = D = **884.50**. The leap-day result is still **0.0125** at full precision. All eight periods reconciled. All seven rights passed the 49 grantee/report combinations, the live-revocation cases, the blocked and restricted-session cases, and the Job History link and HR privacy checks.
 
-### Product retirement dependency
+### Legacy Product retirement result from the earlier run
 
-[PR #179](https://github.com/drichagustin3/Push_n_Pull/pull/179) merged into `fix/S2-DBA-product-state-price-contract` at `b6b40f24b134076e3c5a437de4d31cea72e34fb5`. That merge is outside the current main ancestry. The retirement migration `20261130145957_product_retirement_integrity.sql` is absent from main and the tracked migration 013 still counts active Sales Detail and Price History children for Product in `trg_check_children`. The common local schema again rejected the unchanged legacy fixture's retirement update with P0001 and seven dependent rows. On its original retirement-compatible snapshot, the legacy suite passed all seven cases. The common-schema Reports suite passed all seven endpoints and reconciliations with the guard active. A separate DBA change should reconcile the intended retirement contract in main and validate both preserving existing historical lines and rejecting new assignments to retired products before standardizing the legacy fixture. This PR contains no migration or shared database changes.
+[PR #179](https://github.com/drichagustin3/Push_n_Pull/pull/179) merged into `fix/S2-DBA-product-state-price-contract` at `b6b40f24b134076e3c5a437de4d31cea72e34fb5`. That merge is outside the current main ancestry. The retirement migration `20261130145957_product_retirement_integrity.sql` is absent from main and the tracked migration 013 still counts active Sales Detail and Price History children for Product in `trg_check_children`. The common local schema again rejected the unchanged legacy fixture's retirement update with P0001 and seven dependent rows. On its original retirement-compatible snapshot, the legacy suite passed all seven cases. The common-schema Reports suite passed all seven endpoints and reconciliations with the guard active. Section 14 records the scope decision for the current common schema.
+
+## 14. Final Student Guide scope alignment
+
+**Issue #254 meets both explicit acceptance criteria.** All seven report outputs matched source records, and customer, product and transaction totals matched the independent active-sales sum exactly across every tested identical date range. The Product retirement discrepancy is a deferred design decision. PR #286 is ready for maintainer review and merge on the merits of Issue #254. [Issue #254](https://github.com/drichagustin3/Push_n_Pull/issues/254)
+
+### Requirement traceability
+
+| Source | Required behavior | Common-schema evidence |
+| --- | --- | --- |
+| Guide §2.2 and §2.3, pp. 3–5 | Preserve status and actor/time stamps, use soft deletion and restoration, retain historical records and foreign-key links | The Product probe verified hard-delete rejection, both Product foreign keys, soft deletion, restoration with retained dependent rows, and actor/time stamps. It also verified the existing full audit log's ADD, DELETE and RESTORE events. The Guide requires the latest-action stamp and presents the full audit log as an extension. |
+| Guide §2.5, p. 5 and §3.4, pp. 8–9 | Price an old sale using the latest active price effective on its sale date. Derive the current Product price from eligible history and allow an absent current price. | DB-01 and DB-05–DB-07 passed with changed, deleted, future and missing prices. The reconciliation independently queries Price History. |
+| Guide §3.6, pp. 11–13 | Derive sales totals from detail quantities and prices and maintain referential integrity for header and detail rows. | The three analytics reports use active headers and details. The fixtures verify excluded deleted rows and zero-line totals. The Product probe confirmed the detail and Price History foreign keys. |
+| Issue #254 acceptance criterion **All 7 Reports Verified** and Guide §3.7, pp. 13–15 | Outputs for all seven reports match their source records. | DB-01–DB-07 passed for Product Master List, Active Employees, All Employees, Employee Job History, Top Customers, Top Products and Top Sales. |
+| Issue #254 acceptance criterion **Mathematical Consistency Verified** and Guide §3.7 “Try It,” p. 15 | Assert exact agreement for Top Customers, Top Products and the active-sales sum over identical date ranges. | Eight exact equalities, also checked against Top Sales. The Guide case was **884.50** in all four sources. The leap-day case preserved **0.0125**. Section 6 lists each range. |
+| Issue #254 detailed requirements and Guide §3.7 | Exercise date boundaries and Top N; enforce report-specific rights; verify Print and Save as PDF triggers. | Inclusive bounds, leap/month/year transitions, empty results, invalid inputs and Top N limits passed. Capped rows kept the full aggregate. All 49 grantee/report combinations and live revocations passed. UI-01–UI-09 and the authenticated browser test passed, including UI-04 failure/retry and UI-05 tab switching. |
+| Issue #254 documentation requirement | Commit the suite and record execution results. | `test/reports.test.js` and this file are present in PR #286. |
+
+[Student Guide](https://drive.google.com/file/d/1Se1YxqJ9RT1frhGuJz4zw34GlEwX8J6j/view)
+
+### Legacy analytics discrepancy
+
+The unchanged fixture in [test/sales-analytics-postgres.test.js](../../../test/sales-analytics-postgres.test.js) attempts to set `P00001.is_deleted=true` at line 137 after inserting five active Sales Detail rows and two active Price History rows for the product. An active detail attached to a deleted sales header still counts as a dependent row under the Product guard. With [migration 013](../../../supabase/migrations/013_hr_referential_and_restore_guards_s3dba04.sql), `product_bu_check` calls `trg_check_children` and PostgreSQL raises `P0001: Cannot delete product row: 7 active related record(s) still exist.` The Product API maps this dependency rejection to HTTP 409. The transaction is rejected before the retired-product reconciliation assertions at lines 143 onward run. The earlier input-validation subtest still passes.
+
+The common-schema guard restricts when the Active → Inactive transition can succeed. It preserves the Product and its references when the transition is rejected. A rollback-only SQL probe also confirmed that an eligible Product can be soft-deleted and restored while historical inactive Sales Detail and Price History rows retain their keys and values. Guide §2.3 defines the semantics of deletion and restoration. §§2.5, 3.4 and 3.6 define historical pricing and relationships. §3.7 defines report output, access and reconciliation. None of these sections requires accepting Product retirement while dependent rows remain active.
+
+[PR #179](https://github.com/drichagustin3/Push_n_Pull/pull/179) implements Option B, which permits Product retirement with active dependent rows and adds checks that reject new or reactivated Sales Details against a retired Product. The legacy test's required fixture state depends on that additional contract. The exact reconciliation and historical-pricing requirements also run independently in `test/reports.test.js` and passed under the restrictive guard. The legacy assertion stays enabled and unchanged. Its common-schema failure remains visible and is a deferred design decision outside S4-TST-03 acceptance. The historical alternate-schema result in §13 was recorded earlier. This rerun used the common schema throughout.
+
+### Common-schema rerun, 2026-12-11 UTC
+
+Tested PR head `45388cb6a9125478accf0c3d8e30905e8b0a643f` against base `7fafe839c0c349b9ab8f813ce765fc1251c4abb0` on Ubuntu 24.04, Node.js 24.22.2, PostgreSQL 17.12 and headless Chromium 158.0.8127.0. All live suites used separate empty loopback databases built from the same tracked operational schema snapshot and applicable RBAC, audit, Product, Customer, HR, Sales, Payments and Reports migrations, including the enabled migration 013 guard. Only the catalogue portion of DBA-05 was loaded. The synthetic fixture and runtime logins were non-superusers with local row-level security bypass and explicit relation grants. No shared database or hosted application was exercised.
+
+| Run | Pass | Fail | Skip | TODO |
+| --- | ---: | ---: | ---: | ---: |
+| Full `node --test` with disposable authenticated smoke server | 205 | 0 | 31 | 0 |
+| `test/reports.test.js` with PostgreSQL and Chromium | 29 | 0 | 0 | 0 |
+| `test/reports-postgres.test.js` with PostgreSQL | 6 | 0 | 0 | 0 |
+| Unchanged `test/sales-analytics-postgres.test.js` with PostgreSQL | 1 | 1 | 0 | 0 |
+
+The full run included all four login smoke checks, three Reports and Audit Log tests, and four Workspace form tests. Its 31 skips were conditional suites, including the PostgreSQL runs executed separately above. The first sandboxed full-suite attempt encountered child-process and loopback restrictions. The reported full run used local execution with these capabilities available. The browser rerun used a temporary Playwright adapter to launch Linux Chromium through the test's browser hook. The tracked browser assertions remained intact.
+
+Both buttons called `window.print()` in the authenticated workspace. Save as PDF showed the destination instructions. Text extracted from the generated PDFs confirmed the correct rows, headings, metadata and totals, with the workspace controls absent. Top Customers and Top Products each produced one page. Top Sales produced four populated pages with repeated table headings and all 120 transaction IDs exactly once. Native print preview and destination selection were unverified. The existing automated trigger and PDF content requirements passed.
