@@ -187,11 +187,15 @@ test('All 13 HR rights and privacy over live HTTP and PostgreSQL', {
     await grant('jobhistory.view', false);
   });
 
+  const historyDenied = () => alexPage.locator('#historyFeedback').filter({
+    hasText: /^RA 10173 \(Data Privacy Act of 2012\): Viewing job history and salary records requires jobhistory\.view permission\.$/,
+  }).waitFor();
+
   async function assertControl(page, selector, anchor, granted) {
     if (!alexPage) return;
     await alexPage.goto(origin + page);
     if (selector === '#employeeTable' && !granted) {
-      await alexPage.getByText('Job History access is unavailable.', { exact: true }).waitFor();
+      await historyDenied();
     } else {
       await alexPage.getByRole('row').filter({ hasText: anchor }).first().waitFor();
     }
@@ -307,17 +311,17 @@ test('All 13 HR rights and privacy over live HTTP and PostgreSQL', {
       await alexPage.getByRole('button', { name: 'Edit', exact: true }).click();
       await grant('jobhistory.view', false);
       await alexPage.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await alexPage.getByText('Job History access is unavailable.', { exact: true }).waitFor();
+      await historyDenied();
       assert.equal(await alexPage.locator('#historyForm [name=salary]').inputValue(), '');
       assert.equal(await alexPage.getByText('98765.43', { exact: true }).count(), 0);
-      await alexPage.getByText('Job History and compensation are private.', { exact: false }).waitFor();
+      await alexPage.locator('#historyPrivacyNotice').filter({ hasText: /jobhistory\.view/ }).waitFor();
       if (evidence) await alexPage.locator('main').screenshot({ path: join(evidence, 'alex-view-revoked.png') });
       await alexPage.goto(origin + pages + '/employees');
       await alexPage.goBack();
-      await alexPage.getByText('Job History access is unavailable.', { exact: true }).waitFor();
+      await historyDenied();
       assert.doesNotMatch(await alexPage.locator('main').textContent(), /98765\.43|1990-01-02/);
       await alexPage.reload();
-      await alexPage.getByText('Job History access is unavailable.', { exact: true }).waitFor();
+      await historyDenied();
       await grant('jobhistory.view', true);
       await alexPage.goto(origin + pages + '/employees/E-084');
       await alexPage.getByText('No Job History entries are available.', { exact: true }).waitFor();
