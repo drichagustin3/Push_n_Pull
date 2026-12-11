@@ -147,11 +147,10 @@
       const diffs = computeJsonDiff(beforePayload, afterPayload);
 
       if (diffMetaEl) {
-        const target = entry.targetId ?? entry.entityId ?? entry.record_key ?? entry.record_id ?? entry.target_id ?? 'N/A';
+        const target = entry.recordKey ?? entry.targetId ?? entry.entityId ?? entry.record_key ?? entry.record_id ?? entry.target_id ?? 'N/A';
         const table = entry.tableName ?? entry.table_name ?? '';
         diffMetaEl.textContent = `${table ? `${table} • ` : ''}Target ID: ${target} • Action: ${normalizeAction(entry.action)}`;
       }
-
 
       if (diffChangesEl) {
         diffChangesEl.replaceChildren();
@@ -203,10 +202,10 @@
 
       for (const entry of entries) {
         const tr = document.createElement('tr');
-        const ts = entry.action_at ?? entry.timestamp ?? entry.createdAt ?? entry.created_at ?? '';
-        const actor = entry.action_by ?? entry.actor ?? entry.userEmail ?? entry.user_email ?? entry.email ?? entry.userName ?? entry.user_name ?? 'System';
+        const ts = entry.actionAt ?? entry.action_at ?? entry.timestamp ?? entry.createdAt ?? entry.created_at ?? '';
+        const actor = entry.actionBy ?? entry.action_by ?? entry.actor ?? entry.userEmail ?? entry.user_email ?? entry.email ?? entry.userName ?? entry.user_name ?? 'System';
         const actionLabel = normalizeAction(entry.action);
-        const targetId = entry.targetId ?? entry.entityId ?? entry.record_key ?? entry.recordId ?? entry.record_id ?? entry.target_id ?? '';
+        const targetId = entry.recordKey ?? entry.targetId ?? entry.entityId ?? entry.record_key ?? entry.recordId ?? entry.record_id ?? entry.target_id ?? '';
         const tableName = entry.tableName ?? entry.table_name ?? '';
 
         const tdTime = document.createElement('td');
@@ -249,7 +248,9 @@
         }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.message || data.error || 'Unable to load audit log.');
-        const rows = Array.isArray(data) ? data : (data.entries || data.rows || data.items || []);
+        const rows = Array.isArray(data)
+          ? data
+          : (data.records || data.entries || data.rows || data.items || []);
         renderEntries(rows);
         setStatus(`Showing ${rows.length} audit entry(ies).`);
       } catch (err) {
