@@ -51,6 +51,12 @@ function workspaceRouter(pool, config, sessions) {
       }
       return res.status(error.status).json({ error: error.code, message: error.message });
     }
+    console.error('Workspace guard failure:', {
+      path: req.path,
+      name: error?.name,
+      code: error?.code,
+      message: error?.message,
+    });
     res.status(503).json({ error: 'workspace_unavailable', message: 'Workspace access is temporarily unavailable. Try again later.' });
   });
   return router;
