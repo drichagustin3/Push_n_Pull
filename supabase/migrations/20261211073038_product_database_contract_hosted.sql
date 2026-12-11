@@ -11,8 +11,11 @@ DECLARE
   current_stamp oid;
   legacy_stamp oid := 'public.trg_set_stamp()'::regprocedure;
   approved_stamp oid := to_regprocedure('public.product_set_stamp()');
+  -- PostgreSQL can deparse the same unit check with an array cast or per-element casts.
   legacy_units text := 'CHECK (((unit)::text = ANY ((ARRAY[''pcs''::character varying, ''can''::character varying, ''pair''::character varying, ''meter''::character varying, ''box''::character varying, ''kg''::character varying, ''set''::character varying])::text[])))';
+  legacy_units_restored text := 'CHECK (((unit)::text = ANY (ARRAY[(''pcs''::character varying)::text, (''can''::character varying)::text, (''pair''::character varying)::text, (''meter''::character varying)::text, (''box''::character varying)::text, (''kg''::character varying)::text, (''set''::character varying)::text])))';
   approved_units text := 'CHECK (((unit)::text = ANY ((ARRAY[''pc''::character varying, ''ea''::character varying, ''mtr''::character varying, ''pkg''::character varying, ''ltr''::character varying, ''pcs''::character varying, ''can''::character varying, ''pair''::character varying, ''meter''::character varying, ''box''::character varying, ''kg''::character varying, ''set''::character varying])::text[])))';
+  approved_units_restored text := 'CHECK (((unit)::text = ANY (ARRAY[(''pc''::character varying)::text, (''ea''::character varying)::text, (''mtr''::character varying)::text, (''pkg''::character varying)::text, (''ltr''::character varying)::text, (''pcs''::character varying)::text, (''can''::character varying)::text, (''pair''::character varying)::text, (''meter''::character varying)::text, (''box''::character varying)::text, (''kg''::character varying)::text, (''set''::character varying)::text])))';
   units text;
   v record;
   g record;
@@ -43,12 +46,12 @@ BEGIN
     RAISE EXCEPTION 'Unexpected Product audit or child guard contract';
   END IF;
 
-  IF description_type='character varying(100)' AND current_stamp=approved_stamp AND units=approved_units THEN
+  IF description_type='character varying(100)' AND current_stamp=approved_stamp AND units IN (approved_units, approved_units_restored) THEN
     RETURN;
   END IF;
   IF description_type IS DISTINCT FROM 'character varying(30)'
     OR current_stamp IS DISTINCT FROM legacy_stamp OR approved_stamp IS NOT NULL
-    OR units IS DISTINCT FROM legacy_units
+    OR units IS NULL OR units NOT IN (legacy_units, legacy_units_restored)
     OR NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='public.product'::regclass
       AND attname='stamp' AND atttypid='text'::regtype AND NOT attisdropped)
     OR NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='public.product'::regclass
