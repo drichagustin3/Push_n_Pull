@@ -162,3 +162,7 @@ Sales/DBA owns the tracked Sales stamp alignment and should confirm the deployed
 ## 22. Final verdict and merge recommendation
 
 **FAIL. Keep the regression PR in draft.** Review the Sales stamp contract and pending Workspace fix, then rerun the failed and blocked cases on the resulting main baseline. Issue #256 remains open.
+
+### Product creation follow-up
+
+The [Add Product investigation](results/PRODUCT-CREATE-REGRESSION.md) found a read-only hosted schema mismatch and reproduced 503 on that schema shape. A dependency-aware rehearsal of the existing Product migration restored 201 and verified the stamp and audit. This is a separate rollout from the Sales stamp blocker. Authenticated production verification and Issue #256 acceptance remain pending.
